@@ -27,7 +27,9 @@ jobs:
       - run: node --check web/progress-ui.js
       - run: node --check web/progress-store.js
       - run: node --check web/icons.js
+      - run: python scripts/check_game_assets.py
       - run: python scripts/build_web.py --out web-dist
+      - run: python scripts/check_game_assets.py --assets web-dist/assets/game
       - name: Install browser test runner
         run: npm install --no-save --no-package-lock playwright@1.58.2
       - run: npx playwright install --with-deps chromium
