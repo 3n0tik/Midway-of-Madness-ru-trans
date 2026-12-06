@@ -74,8 +74,21 @@ def matching_textures(entries, resources):
         candidates = sorted({path for alias in aliases for path in lookup.get(alias, [])
                              if (kind == 'ability' and '/spellicons/' in path.lower()) or
                              (kind != 'ability' and ('/items/' in path.lower() or EVENT.search(path)))})
+        match_kind = 'exact'
+        # Event abilities often append _dc to the normal ability ID. Prefer the
+        # event art if it exists; normal ability art is explicitly a fallback.
+        # Do not apply this rule to souvenirs: different items can share names.
+        if not candidates and kind == 'ability' and stem.endswith('_dc'):
+            base = stem[:-3]
+            for suffix, label in (('_dark_carnival', 'event_alias'), ('', 'base_ability_fallback')):
+                candidates = sorted({path for path in lookup.get(base + suffix, [])
+                                     if '/spellicons/' in path.lower()})
+                if candidates:
+                    match_kind = label
+                    break
         result.append({'id': key, 'category': kind, 'name': entry['english'],
-                       'candidates': candidates, 'status': 'unique' if len(candidates)==1 else 'ambiguous' if candidates else 'missing'})
+                       'candidates': candidates, 'match_kind': match_kind if candidates else None,
+                       'status': 'unique' if len(candidates)==1 else 'ambiguous' if candidates else 'missing'})
     return result
 
 def write_json(path, obj):
@@ -84,7 +97,23 @@ def write_json(path, obj):
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-def extract(archive, out, *, vrf=None, configs=False, limit=500, heroes_only=False):
+def select_matches(matches, only_ids=(), previous_reports=(), archive_sha=None):
+    known = {m['id'] for m in matches}
+    if set(only_ids) - known:
+        raise ValueError('Unknown requested texture IDs: ' + ', '.join(sorted(set(only_ids)-known)))
+    done = set()
+    for path in previous_reports:
+        report = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        if report.get('schema') != 1 or report.get('directory_sha256') != archive_sha:
+            raise ValueError(f'Previous report belongs to a different VPK or schema: {path}')
+        for m in report['texture_matches']:
+            if m.get('status') == 'exported':
+                done.add((m['category'], m['id']))
+    return [m for m in matches if (not only_ids or m['id'] in only_ids)
+            and (m['category'],m['id']) not in done]
+
+def extract(archive, out, *, vrf=None, configs=False, limit=500, heroes_only=False,
+            only_ids=(), previous_reports=()):
     archive = archive.resolve(strict=True)
     out = safe_output(out, archive)
     if vrf is not None:
@@ -95,12 +124,14 @@ def extract(archive, out, *, vrf=None, configs=False, limit=500, heroes_only=Fal
     entries = catalog(load(ROOT/'localization/english.json'), load(ROOT/'localization/translations.json'))
     portraits = match_hero_portraits(resources)
     matches = portraits if heroes_only else matching_textures(entries, resources) + portraits
+    archive_sha = digest(archive.read_bytes())
+    matches = select_matches(matches, only_ids, previous_reports, archive_sha)
     config_names = sorted(n for n in resources if config_candidate(n))
     inventory = [{'path': n, **resources[n]} for n in config_names]
     event_images = [{'path': n, **resources[n]} for n in sorted(resources)
                     if n.lower().startswith('panorama/images/') and EVENT.search(n) and texture_stem(n)]
     out.mkdir(parents=True)
-    report = {'schema':1, 'archive':archive.name, 'directory_sha256':digest(archive.read_bytes()),
+    report = {'schema':1, 'archive':archive.name, 'directory_sha256':archive_sha,
               'resource_count':len(resources), 'config_candidates':inventory,
               'event_image_candidates':event_images, 'texture_matches':matches,
               'recipes':[], 'config_results':[], 'hero_pool_status':'not_parsed',
@@ -174,6 +205,8 @@ def main():
     source.add_argument('--dota-path', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--heroes-only', action='store_true', help='Only match and convert portraits of the 29 event heroes')
+    parser.add_argument('--only-id', action='append', default=[], help='Extract just this catalog ID; repeatable')
+    parser.add_argument('--missing-from', type=Path, action='append', default=[], help='Skip exported IDs listed in a prior report for this exact VPK; repeatable')
     parser.add_argument('--configs', action='store_true', help='Extract candidate configs locally and parse supported explicit KV1 recipes')
     parser.add_argument('--vrf', type=Path, help='Optional installed Source2Viewer-CLI.exe path')
     parser.add_argument('--limit', type=int, default=500, help='Maximum unique texture conversions')
@@ -181,7 +214,8 @@ def main():
     if not 1<=args.limit<=1000:
         parser.error('--limit must be 1..1000')
     try:
-        extract(args.vpk or locate_archive(args.dota_path), args.out, vrf=args.vrf, configs=args.configs, limit=args.limit, heroes_only=args.heroes_only)
+        extract(args.vpk or locate_archive(args.dota_path), args.out, vrf=args.vrf, configs=args.configs, limit=args.limit, heroes_only=args.heroes_only,
+                only_ids=args.only_id, previous_reports=args.missing_from)
     except (OSError, ValueError) as error:
         parser.exit(1, f'Extraction error: {error}\n')
 

@@ -58,3 +58,33 @@ class GameExtractionTests(unittest.TestCase):
         self.assertEqual(matches['arc-warden']['status'],'missing')
         paths['panorama/images/heroes/axe_png.vtex_c']={}
         self.assertEqual(next(m for m in match_hero_portraits(paths) if m['id']=='axe')['status'],'ambiguous')
+
+    def test_event_ability_alias_and_no_souvenir_guess(self):
+        ability={'id':'dota_tooltip_ability_shredder_whirling_death_dc','category':'ability','english':'Whirling Death'}
+        souvenir={'id':'dota_tooltip_ability_item_dark_carnival_relic_whirlwind_rig','category':'souvenir','english':'Whirlwind Rig'}
+        base='panorama/images/spellicons/shredder_whirling_death_png.vtex_c'
+        event='panorama/images/spellicons/shredder/dark_carnival/shredder_whirling_death_dark_carnival_png.vtex_c'
+        paths={base:{},'panorama/images/items/dark_carnival_game_mode/dark_carnival_relic_whirling_death_png.vtex_c':{}}
+        a,b=matching_textures([ability,souvenir],paths)
+        self.assertEqual(a['match_kind'],'base_ability_fallback')
+        self.assertEqual(a['candidates'],[base])
+        self.assertEqual(b['status'],'missing')
+        paths[event]={}
+        a=matching_textures([ability],paths)[0]
+        self.assertEqual(a['match_kind'],'event_alias')
+        self.assertEqual(a['candidates'],[event])
+
+    def test_incremental_reports_and_explicit_ids(self):
+        import json
+        from scripts.extract_game_data import select_matches
+        a={'id':'axe','category':'hero','status':'unique'}
+        b={'id':'lina','category':'hero','status':'unique'}
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'report.json'
+            path.write_text(json.dumps({'schema':1,'directory_sha256':'test','texture_matches':[{**a,'status':'exported'}]}))
+            self.assertEqual(select_matches([a,b],previous_reports=[path],archive_sha='test'),[b])
+            self.assertEqual(select_matches([a,b],only_ids=['axe']),[a])
+            with self.assertRaises(ValueError):
+                select_matches([a,b],previous_reports=[path],archive_sha='other')
+            with self.assertRaises(ValueError):
+                select_matches([a,b],only_ids=['not-found'])
