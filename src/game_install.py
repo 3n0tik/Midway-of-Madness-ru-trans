@@ -44,10 +44,14 @@ def files_state(target):
             return 'modified', record
     return ('installed' if len(present) == 2 else 'partial'), record
 
-def game_status(archive):
+def game_status(archive, folder=None):
     _, target = target_for(archive)
-    state, _ = files_state(target)
-    return {'state': state, 'target': str(target)}
+    state, record = files_state(target)
+    result = {'state': state, 'target': str(target)}
+    if state == 'installed' and folder is not None:
+        _, payloads = package_snapshot(folder)
+        result['package_matches'] = all(digest(payloads[name]) == record['files'][name] for name in NAMES)
+    return result
 
 def deploy_game(action, archive, folder=None, *, dry_run=True, confirmed=False):
     archive, target = target_for(archive)

@@ -6,10 +6,11 @@ dota_russian.txt. Existing event keys and official general translations win.
 import re
 from .keyvalues import parse
 from .localization import compatible
+from .quality import exact_label, EVENT_SHARED
 
 EN = 'resource/localization/dota_english.txt'
 RU = 'resource/localization/dota_russian.txt'
-EVENT_KEY = re.compile(r'^(?:DOTA_HUD_(?:BlessingChosen|UnknownBlessing)$|DOTA_DarkCarnival_(?!WhackAMole))')
+EVENT_KEY = re.compile(r'^(?:DOTA_HUD_(?:BlessingChosen|UnknownBlessing)$|DOTA_DarkCarnival_(?!WhackAMole)|Dark_?Carnival_)', re.I)
 
 def collect_extras(raw_en, raw_ru, event_keys, reference, translations):
     language, en = parse(raw_en, source=EN, key_filter=EVENT_KEY.match)
@@ -27,6 +28,9 @@ def collect_extras(raw_en, raw_ru, event_keys, reference, translations):
         candidate = translations.get(key)
         if official and official.strip() and official != source:
             state = 'official'
+        elif (not candidate or not candidate.strip() or candidate == source) and EVENT_SHARED.match(key) and exact_label(key, source):
+            state = 'translated'
+            additions[key] = exact_label(key, source)
         elif not candidate or not candidate.strip():
             state = 'missing'
         elif reference.get(key) != source:

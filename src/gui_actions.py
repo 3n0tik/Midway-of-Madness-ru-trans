@@ -31,7 +31,9 @@ def summarize(folder):
     return {'package': str(folder.resolve()), 'verified': True,
             'resources': manifest['resources'], 'event': report['counts'],
             'extra': report.get('dota_extras', {}).get('counts', {}),
-            'subtitles': report.get('subtitles', {}).get('counts', {})}
+            'subtitles': report.get('subtitles', {}).get('counts', {}),
+            'quality': {'latin_only': len(report['quality']['latin_only']) if 'quality' in report else None,
+                        'shared_candidates': len(report.get('quality', {}).get('shared_label_candidates', []))}}
 
 def run_action(action, *, archive='', folder='', subtitles=True, dota_keys=True,
                dry_run=False, home=None, confirmed=False, expected_tag=None):
@@ -43,7 +45,7 @@ def run_action(action, *, archive='', folder='', subtitles=True, dota_keys=True,
     if action == 'download_update':
         return download_update(home, expected_tag=expected_tag)
     if action == 'game_status':
-        return game_status(selected_archive(archive))
+        return game_status(selected_archive(archive), selected_package(folder) if folder.strip() else None)
     if action in ('game_install', 'game_remove'):
         return deploy_game(action[5:], selected_archive(archive),
                            selected_package(folder) if action == 'game_install' else None,

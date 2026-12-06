@@ -22,9 +22,22 @@ class Manager:
     def __init__(self, root):
         self.root = root
         root.title(f'Midway RU {VERSION} — менеджер локализации')
-        root.geometry('1000x850')
-        root.minsize(920, 740)
+        root.geometry('1040x760')
+        root.minsize(920, 680)
         style = ttk.Style(root)
+        style.theme_use('clam')
+        bg, surface, fg, gold = '#15191f', '#26303a', '#e7e9ed', '#d5b474'
+        root.configure(background=bg)
+        style.configure('.', background=bg, foreground=fg, bordercolor='#414b56', lightcolor=surface, darkcolor=surface, troughcolor=surface)
+        style.configure('TButton', background=surface, foreground=fg)
+        style.map('TButton', background=[('active', '#3b4957')], foreground=[('disabled', '#89939c')])
+        style.configure('Primary.TButton', background='#b99a61', foreground='#15191f')
+        style.map('Primary.TButton', background=[('active', '#e0bf83')])
+        style.configure('TEntry', fieldbackground=surface, foreground=fg, insertcolor=fg)
+        style.configure('TNotebook.Tab', padding=(18, 8), background=surface, foreground=fg)
+        style.map('TNotebook.Tab', background=[('selected', '#394653')], foreground=[('selected', gold)])
+        style.configure('TLabelframe.Label', foreground=gold)
+        style.configure('Horizontal.TProgressbar', background=gold)
         for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
             tkfont.nametofont(name).configure(size=11)
         style.configure('TButton', padding=(10, 7))
@@ -36,6 +49,9 @@ class Manager:
         self.subtitles = tk.BooleanVar(value=True)
         self.dota_keys = tk.BooleanVar(value=True)
         self.dry_run = tk.BooleanVar(value=True)
+        self.game_dry_run = tk.BooleanVar(value=True)
+        self.game_state = tk.StringVar(value='Установка не проверена')
+        self.quality_state = tk.StringVar(value='Соберите пакет для проверки английских строк.')
         self.state = tk.StringVar(value='Готово к работе')
         self.busy = False
         self.queue = Queue()
@@ -53,7 +69,7 @@ class Manager:
         ttk.Label(panel, text='Midway RU  •  сборка и проверка локализации', 
                   font=('TkDefaultFont', 11)).pack(anchor='w', pady=(2, 8))
         ttk.Label(panel, text='Экспериментальная установка: совместимость с VAC не подтверждена. Закройте Dota 2 перед записью.',
-                  wraplength=670, foreground='#946200').pack(anchor='w', pady=(0, 12))
+                  wraplength=800, foreground=gold).pack(anchor='w', pady=(0, 12))
 
         metrics = ttk.Frame(panel)
         metrics.pack(fill='x', pady=(0, 12))
@@ -63,13 +79,21 @@ class Manager:
             metrics.columnconfigure(i, weight=1, uniform='metric')
             ttk.Label(cell, text=label).pack(anchor='w')
             ttk.Label(cell, textvariable=self.metrics[i], style='Metric.TLabel').pack(anchor='w')
-        source = ttk.LabelFrame(panel, text='Источник — Dota 2', padding=10)
+        tabs = ttk.Notebook(panel)
+        tabs.pack(fill='both', expand=True, pady=(0, 8))
+        main_tab = ttk.Frame(tabs, padding=10)
+        diagnostics_tab = ttk.Frame(tabs, padding=10)
+        journal_tab = ttk.Frame(tabs, padding=10)
+        tabs.add(main_tab, text='Русификатор')
+        tabs.add(diagnostics_tab, text='Диагностика')
+        tabs.add(journal_tab, text='Журнал')
+        source = ttk.LabelFrame(main_tab, text='1 · Источник Dota 2', padding=10)
         source.pack(fill='x', pady=(0, 8))
         self.path_row(source, self.archive, 'Автопоиск', lambda: self.start('locate'), self.choose_archive)
         ttk.Label(source, text='Пустое поле = автоматический поиск Steam. Можно выбрать pak01_dir.vpk.',
                   wraplength=660).pack(anchor='w', pady=(5, 0))
 
-        build = ttk.LabelFrame(panel, text='Языковой пакет', padding=10)
+        build = ttk.LabelFrame(main_tab, text='2 · Языковой пакет', padding=10)
         build.pack(fill='x', pady=(0, 8))
         self.path_row(build, self.folder, 'Выбрать', self.choose_package, None)
         opts = ttk.Frame(build)
@@ -84,8 +108,9 @@ class Manager:
                               ('Ресурсы игры', 'freshness'), ('Словари', 'dictionaries')]:
             self.button(row, label, lambda a=action: self.start(a))
         self.button(row, 'Открыть папку', self.open_package)
+        ttk.Label(build, textvariable=self.quality_state, wraplength=800).pack(anchor='w', pady=(8, 0))
 
-        test = ttk.LabelFrame(panel, text='Тестовая установка (вне игры)', padding=10)
+        test = ttk.LabelFrame(diagnostics_tab, text='Тестовая установка (вне игры)', padding=10)
         test.pack(fill='x', pady=(0, 8))
         ttk.Label(test, text=str(Path.home()/'MidwayInstallTest'), wraplength=660).pack(anchor='w')
         check = ttk.Checkbutton(test, text='Dry-run — только предварительная проверка', variable=self.dry_run)
@@ -97,31 +122,41 @@ class Manager:
                               ('Удалить', 'remove'), ('Статус', 'status')]:
             self.button(row, label, lambda a=action: self.start(a))
 
-        game = ttk.LabelFrame(panel, text='Экспериментальная установка в Dota 2', padding=10)
+        game = ttk.LabelFrame(main_tab, text='3 · Экспериментальная установка в Dota 2', padding=10)
         game.pack(fill='x', pady=(0, 8))
+        ttk.Label(game, textvariable=self.game_state, foreground=gold, wraplength=800).pack(anchor='w', pady=(0, 6))
+        check = ttk.Checkbutton(game, text='Dry-run — только проверка, без записи в игру', variable=self.game_dry_run)
+        check.pack(anchor='w', pady=(0, 6))
+        self.controls.append(check)
         row = ttk.Frame(game)
         row.pack(fill='x')
         for label, action in [('Установить в игру', 'game_install'), ('Удалить из игры', 'game_remove'),
                               ('Статус игры', 'game_status')]:
             self.button(row, label, lambda a=action: self.start(a))
-        ttk.Label(game, text='Общая галочка Dry-run действует и здесь. Только существующая dota_russian.',
+        ttk.Label(game, text='Для обновления соберите новый пакет, удалите старый через менеджер и установите новый.',
                   wraplength=800).pack(anchor='w', pady=(4, 0))
 
         ttk.Label(panel, textvariable=self.state).pack(anchor='w', pady=(4, 3))
         self.progress = ttk.Progressbar(panel, mode='determinate', maximum=100)
         self.progress.pack(fill='x', pady=(0, 6))
-        log_frame = ttk.LabelFrame(panel, text='Журнал операций', padding=6)
+        log_frame = ttk.LabelFrame(journal_tab, text='Журнал операций', padding=6)
         log_frame.pack(fill='both', expand=True)
-        self.log = tk.Text(log_frame, height=6, wrap='word', state='disabled', font=('Consolas', 10))
+        self.log = tk.Text(log_frame, height=6, wrap='word', state='disabled', font=('Consolas', 10), background=surface, foreground=fg, insertbackground=fg, relief='flat')
         bar = ttk.Scrollbar(log_frame, command=self.log.yview)
         self.log.configure(yscrollcommand=bar.set)
         bar.pack(side='right', fill='y')
         self.log.pack(side='left', fill='both', expand=True)
         self.write('Выберите ранее собранный пакет или нажмите «Собрать новый пакет».')
         self.folder.trace_add('write', self.reset_metrics)
+        self.folder.trace_add('write', self.reset_game_state)
+        self.archive.trace_add('write', self.reset_game_state)
         root.after(100, self.poll)
 
+    def reset_game_state(self, *_):
+        self.game_state.set('Установка не проверена для выбранных путей')
+
     def reset_metrics(self, *_):
+        self.quality_state.set('Проверка английских строк ещё не выполнена.')
         for value in self.metrics:
             value.set('—')
 
@@ -131,6 +166,9 @@ class Manager:
                   event.get('missing', 0), len(result['resources']))
         for variable, value in zip(self.metrics, values):
             variable.set(f'{value:,}'.replace(',', ' '))
+        count = result.get('quality', {}).get('latin_only')
+        self.quality_state.set('Пересоберите пакет для проверки качества.' if count is None else
+                               f'Английские строки: {count} (включая намеренные названия). Подробности: report.json.')
 
     def button(self, parent, label, callback):
         widget = ttk.Button(parent, text=label, command=callback)
@@ -183,7 +221,7 @@ class Manager:
     def start(self, action, expected_tag=None):
         if self.busy:
             return
-        dry = self.dry_run.get()
+        dry = self.game_dry_run.get() if action.startswith('game_') else self.dry_run.get()
         if action == 'remove' and not dry:
             if not messagebox.askyesno('Удаление тестовой копии',
                                        'Удалить только проверенную копию MidwayInstallTest?',
@@ -230,6 +268,8 @@ class Manager:
             if error is not None:
                 self.state.set('Ошибка — подробности в журнале')
                 self.write(error)
+                if action.startswith('game_'):
+                    self.game_state.set('Не удалось подтвердить установку')
             else:
                 if action == 'locate':
                     self.archive.set(result['archive'])
@@ -271,6 +311,10 @@ class Manager:
                                     'partial':'Обнаружена неполная установка',
                                     'modified':'Файлы изменены; не удаляем автоматически',
                                     'conflict':'Найден чужой VPK; не перезаписываем'}[result['state']])
+                    if result['state'] != 'planned':
+                        self.game_state.set(self.state.get())
+                        if result.get('package_matches') is not None:
+                            self.game_state.set(self.game_state.get() + (' · совпадает с пакетом' if result['package_matches'] else ' · отличается от пакета'))
                 elif action == 'dictionaries':
                     self.state.set({'fresh':'Словари не изменились', 'stale':'Словари изменились — пересоберите пакет',
                                     'unknown':'Старая сборка — пересоберите для проверки словарей'}[result['state']])

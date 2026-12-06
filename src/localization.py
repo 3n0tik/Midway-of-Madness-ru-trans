@@ -2,6 +2,7 @@
 from collections import Counter
 import re
 from .keyvalues import quoted
+from .quality import exact_label
 
 # Preserve case and multiplicity of parameters, tags and wire line breaks.
 TOKEN = re.compile(r'%[A-Za-z_][A-Za-z_0-9]*%{1,3}|\{[sdt]:[^{}]+\}|<[^<>]+>|\\n|[%+\-]*\$[A-Za-z_]\w*|%s[0-9]+')
@@ -28,6 +29,9 @@ def merge(current_en, official_ru, reference_en, translations):
         elif not source.strip():
             status = 'empty'
             result[key] = source
+        elif (candidate is None or not candidate.strip() or candidate == source) and exact_label(key, source):
+            status = 'translated'
+            result[key] = exact_label(key, source)
         elif candidate is None or not candidate.strip():
             status = 'missing'
             result[key] = source

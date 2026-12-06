@@ -18,6 +18,7 @@ from src.vpk_writer import EVENT, SUBTITLES, ALLOWED, encode_package
 from src.subtitles import EN as SUB_EN, RU as SUB_RU, build_subtitles
 from src.dota_extras import EN as DOTA_EN, RU as DOTA_RU, collect_extras, EVENT_KEY
 from src.keyvalues import parse, render
+from src.quality import english_candidates, shared_candidates
 from src.steam_locator import locate_archive
 
 INDEX = 'pak90_dir.vpk'
@@ -141,6 +142,13 @@ def package(source, out, *, vpk=False, subtitles=False, dota_keys=False,
         report['dota_extras'] = extra_report
         report['output_keys'] = len(merged)
         report['output_sha256'] = digest(event)
+    _, event_entries = parse(event)
+    report['quality'] = {'latin_only': english_candidates(event_entries), 'shared_label_candidates': []}
+    if dota_keys:
+        try:
+            report['quality']['shared_label_candidates'] = shared_candidates(raw[DOTA_EN], raw[DOTA_RU])
+        except ValueError as error:
+            report['quality']['shared_scan_error'] = str(error)
     resources = {EVENT: event}
     files = {EVENT_TXT: event}
     if subtitles:
@@ -149,6 +157,8 @@ def package(source, out, *, vpk=False, subtitles=False, dota_keys=False,
         report['subtitles'] = sub_report
         files[TEMPLATE] = json_bytes(template)
         if payload is not None:
+            _, subtitle_entries = parse(payload)
+            report['quality']['subtitle_latin_only'] = english_candidates(subtitle_entries)
             resources[SUBTITLES] = payload
             files[SUB_TXT] = payload
     if dictionary_hashes(english, russian, subtitle_dictionary,
