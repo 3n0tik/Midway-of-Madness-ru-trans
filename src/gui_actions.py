@@ -7,6 +7,8 @@ from uuid import uuid4
 from scripts.package import package, verify, status as source_status, REPORT, dictionary_status
 from src.steam_locator import locate_archive
 from src.release_check import check_releases
+from src.exe_update import download_update
+from src.game_install import deploy_game, game_status
 from src.sandbox_install import deploy, status as deployment_status
 
 def selected_archive(value=''):
@@ -32,12 +34,20 @@ def summarize(folder):
             'subtitles': report.get('subtitles', {}).get('counts', {})}
 
 def run_action(action, *, archive='', folder='', subtitles=True, dota_keys=True,
-               dry_run=False, home=None):
-    """No GUI objects or arbitrary subprocesses; all game access is read-only."""
+               dry_run=False, home=None, confirmed=False, expected_tag=None):
+    """UI-independent actions. Game writes only through the explicit opt-in manager."""
     home = Path.home() if home is None else Path(home)
     target = home/'MidwayInstallTest'
     if action == 'releases':
         return check_releases()
+    if action == 'download_update':
+        return download_update(home, expected_tag=expected_tag)
+    if action == 'game_status':
+        return game_status(selected_archive(archive))
+    if action in ('game_install', 'game_remove'):
+        return deploy_game(action[5:], selected_archive(archive),
+                           selected_package(folder) if action == 'game_install' else None,
+                           dry_run=dry_run, confirmed=confirmed)
     if action == 'locate':
         return {'archive': str(selected_archive(archive))}
     if action == 'build':

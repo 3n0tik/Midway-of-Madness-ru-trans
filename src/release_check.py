@@ -43,7 +43,7 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
-def check_releases():
+def fetch_releases():
     request = Request(API_URL, headers={'Accept': 'application/vnd.github+json',
                       'User-Agent': 'MidwayRU/' + VERSION,
                       'X-GitHub-Api-Version': '2022-11-28'})
@@ -53,6 +53,10 @@ def check_releases():
             data = response.read(LIMIT + 1)
         if len(data) > LIMIT:
             raise ValueError('Слишком большой ответ GitHub.')
-        return evaluate(json.loads(data))
+        return json.loads(data)
     except (URLError, OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ValueError('Не удалось проверить релизы GitHub: ' + str(error)) from error
+
+
+def check_releases():
+    return evaluate(fetch_releases())

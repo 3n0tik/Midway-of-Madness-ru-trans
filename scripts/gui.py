@@ -22,8 +22,8 @@ class Manager:
     def __init__(self, root):
         self.root = root
         root.title(f'Midway RU {VERSION} — менеджер локализации')
-        root.geometry('1000x780')
-        root.minsize(920, 680)
+        root.geometry('1000x850')
+        root.minsize(920, 740)
         style = ttk.Style(root)
         for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
             tkfont.nametofont(name).configure(size=11)
@@ -52,7 +52,7 @@ class Manager:
         self.controls.append(release_button)
         ttk.Label(panel, text='Midway RU  •  сборка и проверка локализации', 
                   font=('TkDefaultFont', 11)).pack(anchor='w', pady=(2, 8))
-        ttk.Label(panel, text='Тестовый режим: файлы Dota 2 только читаются. Установка в игру отсутствует.',
+        ttk.Label(panel, text='Экспериментальная установка: совместимость с VAC не подтверждена. Закройте Dota 2 перед записью.',
                   wraplength=670, foreground='#946200').pack(anchor='w', pady=(0, 12))
 
         metrics = ttk.Frame(panel)
@@ -96,6 +96,16 @@ class Manager:
         for label, action in [('Установить', 'install'), ('Обновить', 'update'),
                               ('Удалить', 'remove'), ('Статус', 'status')]:
             self.button(row, label, lambda a=action: self.start(a))
+
+        game = ttk.LabelFrame(panel, text='Экспериментальная установка в Dota 2', padding=10)
+        game.pack(fill='x', pady=(0, 8))
+        row = ttk.Frame(game)
+        row.pack(fill='x')
+        for label, action in [('Установить в игру', 'game_install'), ('Удалить из игры', 'game_remove'),
+                              ('Статус игры', 'game_status')]:
+            self.button(row, label, lambda a=action: self.start(a))
+        ttk.Label(game, text='Общая галочка Dry-run действует и здесь. Только существующая dota_russian.',
+                  wraplength=800).pack(anchor='w', pady=(4, 0))
 
         ttk.Label(panel, textvariable=self.state).pack(anchor='w', pady=(4, 3))
         self.progress = ttk.Progressbar(panel, mode='determinate', maximum=100)
@@ -170,7 +180,7 @@ class Manager:
         self.log.see('end')
         self.log.configure(state='disabled')
 
-    def start(self, action):
+    def start(self, action, expected_tag=None):
         if self.busy:
             return
         dry = self.dry_run.get()
@@ -179,8 +189,17 @@ class Manager:
                                        'Удалить только проверенную копию MidwayInstallTest?',
                                        parent=self.root):
                 return
+        confirmed = False
+        if action in ('game_install', 'game_remove') and not dry:
+            confirmed = messagebox.askyesno('Экспериментальная установка',
+                'Подтверждаете, что Dota 2 закрыта? Совместимость с VAC не подтверждена. '
+                'Не используйте защищённые серверы для тестирования. Продолжить операцию?',
+                parent=self.root)
+            if not confirmed:
+                return
         args = dict(archive=self.archive.get(), folder=self.folder.get(),
-                    subtitles=self.subtitles.get(), dota_keys=self.dota_keys.get(), dry_run=dry)
+                    subtitles=self.subtitles.get(), dota_keys=self.dota_keys.get(), dry_run=dry,
+                    confirmed=confirmed, expected_tag=expected_tag)
         self.busy = True
         for widget in self.controls:
             widget.configure(state='disabled')
@@ -226,13 +245,32 @@ class Manager:
                     if result['state'] == 'new_release':
                         self.state.set('Доступна новая версия: ' + result['latest'])
                         if messagebox.askyesno('Новая версия',
-                            f"Доступна версия {result['latest']}. Открыть страницу релизов GitHub?",
+                            f"Доступна версия {result['latest']}. Скачать проверяемый EXE в отдельную папку?",
                             parent=self.root):
-                            webbrowser.open(RELEASES_URL)
+                            self.start('download_update', expected_tag=result['latest'])
                     elif result['state'] == 'no_release':
                         self.state.set('Публичных стабильных релизов пока нет')
                     else:
                         self.state.set('Более новой стабильной версии нет')
+                elif action == 'download_update':
+                    self.state.set('Новая версия скачана и проверена по SHA-256')
+                    if messagebox.askyesno('Обновление готово',
+                        'Запустить новый EXE? Прежняя версия сохранится. '
+                        'Цифровая подпись издателя не подтверждена.',
+                        parent=self.root):
+                        try:
+                            subprocess.Popen([result['path']])
+                            self.root.destroy()
+                            return
+                        except OSError as exc:
+                            self.write(str(exc))
+                elif action.startswith('game_'):
+                    self.state.set({'installed':'Пакет размещён в игре (загрузка не проверена)',
+                                    'not_installed':'Наш пакет отсутствует', 'removed':'Наш пакет удалён',
+                                    'planned':'Проверка игровой установки пройдена',
+                                    'partial':'Обнаружена неполная установка',
+                                    'modified':'Файлы изменены; не удаляем автоматически',
+                                    'conflict':'Найден чужой VPK; не перезаписываем'}[result['state']])
                 elif action == 'dictionaries':
                     self.state.set({'fresh':'Словари не изменились', 'stale':'Словари изменились — пересоберите пакет',
                                     'unknown':'Старая сборка — пересоберите для проверки словарей'}[result['state']])

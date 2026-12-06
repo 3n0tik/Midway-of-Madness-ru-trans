@@ -87,7 +87,8 @@ def deploy_game(action, archive, folder=None, *, dry_run=True, confirmed=False):
     with lock.open('xb') as stream:
         stream.write(b'Midway RU\n')
     try:
-        if files_state(target)[0] != state:
+        latest_state, latest_record = files_state(target)
+        if latest_state != state or (action == 'remove' and latest_record != record):
             raise ValueError('Destination changed; retry')
         if action == 'install':
             # Record ownership before publication so a partial install can be
