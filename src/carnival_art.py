@@ -53,10 +53,14 @@ def apply(root, style, art):
     style.layout('TNotebook.Tab', [('Art.Notebook.tab', {'sticky':'nsew','children':[
         ('Notebook.padding', {'sticky':'nsew','children':[('Notebook.focus', {'sticky':'nsew','children':[
             ('Notebook.label', {'sticky':''})]})]})]})])
-    style.configure('TNotebook.Tab', padding=(12, 3))
-    _image_element(style, 'Art.Labelframe.border', art['panel'], border=(12, 12, 12, 12))
-    style.layout('TLabelframe', [('Art.Labelframe.border', {'sticky':'nsew'})])
-    style.configure('TLabelframe', background='#133230')
+    style.configure('TNotebook.Tab', padding=(14, 4))
+    # The tiny tile repeats its brass rivets on long panels and child widgets
+    # cover the wood with solid strips. Use a single clean brass frame here;
+    # keep the illustrated texture on the unobstructed metric plates and buttons.
+    style.configure('TLabelframe', background='#133230', bordercolor='#a17b48',
+                    lightcolor='#a17b48', darkcolor='#60432c', borderwidth=1,
+                    relief='solid')
+    style.configure('TLabelframe.Label', background='#160f23', foreground='#f2d89d')
     style.configure('Panel.TFrame', background='#133230')
     style.configure('Panel.TLabel', background='#133230', foreground='#eee8df')
     style.configure('Panel.TCheckbutton', background='#133230', foreground='#eee8df')
@@ -103,7 +107,7 @@ def mascot(parent, art):
     return c
 
 def metric(parent,label,variable,symbol,art):
-    c = tk.Canvas(parent,width=165,height=76,background='#160f23',highlightthickness=0)
+    c = tk.Canvas(parent,width=165,height=80,background='#160f23',highlightthickness=0)
     def draw(*_):
         if not c.winfo_exists():
             return
@@ -115,8 +119,8 @@ def metric(parent,label,variable,symbol,art):
         c.create_image(0,0,image=c.plate,anchor='nw')
         c.create_oval(12,17,50,55,fill='#17252b',outline='#e3b46e',width=2)
         c.create_text(31,36,text=symbol,fill='#f2d89d',font=('Georgia',17,'bold'))
-        c.create_text(60,15,text=label,fill='#eee8df',font=('Segoe UI',9),anchor='nw')
-        c.create_text(60,33,text=variable.get(),fill='#f2d89d',font=('Georgia',21,'bold'),anchor='nw')
+        c.create_text(60,14,text=label,fill='#eee8df',font=('Segoe UI',9),anchor='nw')
+        c.create_text(60,34,text=variable.get(),fill='#f2d89d',font=('Georgia',21,'bold'),anchor='nw')
     c.bind('<Configure>',draw)
     token=variable.trace_add('write',draw)
     def cleanup(event):

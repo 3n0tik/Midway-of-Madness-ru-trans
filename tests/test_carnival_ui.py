@@ -1,6 +1,8 @@
 import unittest
 import tkinter as tk
 from scripts.gui import Manager
+from unittest.mock import patch
+import sys
 
 class CarnivalUiTests(unittest.TestCase):
     def test_manager_layout_and_safe_defaults(self):
@@ -13,7 +15,7 @@ class CarnivalUiTests(unittest.TestCase):
         manager = Manager(root)
         root.update_idletasks()
         self.assertTrue(manager.dry_run.get())
-        self.assertTrue(manager.game_dry_run.get())
+        self.assertFalse(hasattr(manager, 'game_dry_run'))
         self.assertEqual(len(manager.metrics), 4)
         self.assertGreater(len(manager.controls), 10)
         manager.write('Проверка журнала')
@@ -35,4 +37,39 @@ class CarnivalUiTests(unittest.TestCase):
         self.assertLessEqual(button.winfo_rooty() + button.winfo_height(),
                              root.winfo_rooty() + root.winfo_height())
         self.assertNotIn(str(manager.main_scroll), str(button))
-        self.assertTrue(manager.game_dry_run.get())
+        self.assertFalse(hasattr(manager, 'game_dry_run'))
+
+    def test_game_install_confirmation_and_preview(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'No desktop display: {error}')
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        manager = Manager(root)
+        with patch('scripts.gui.messagebox.askyesno', return_value=False) as confirm, \
+                patch('scripts.gui.threading.Thread') as thread:
+            manager.start('game_install')
+            confirm.assert_called_once()
+            thread.assert_not_called()
+        with patch('scripts.gui.messagebox.askyesno') as confirm, \
+                patch('scripts.gui.threading.Thread') as thread:
+            manager.start('game_install', dry_override=True)
+            confirm.assert_not_called()
+            self.assertTrue(thread.call_args.kwargs['args'][1]['dry_run'])
+            self.assertFalse(thread.call_args.kwargs['args'][1]['confirmed'])
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows chrome')
+    def test_custom_chrome_and_native_fallback(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'No desktop display: {error}')
+        self.addCleanup(root.destroy)
+        manager = Manager(root, custom_chrome=True)
+        root.update()
+        self.assertIsNotNone(manager.chrome)
+        self.assertTrue(manager.chrome.active)
+        self.assertTrue(root.overrideredirect())
+        manager.chrome.toggle_native()
+        self.assertFalse(root.overrideredirect())

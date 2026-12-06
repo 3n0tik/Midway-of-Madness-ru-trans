@@ -19,6 +19,7 @@ from src.version import VERSION
 from src.release_check import RELEASES_URL
 from src import carnival_theme as carnival
 from datetime import datetime
+from src.window_chrome import WindowChrome
 
 class ScrollPane(ttk.Frame):
     """Keep long forms accessible at small window sizes and high display scaling."""
@@ -58,7 +59,7 @@ class ScrollPane(ttk.Frame):
 
 
 class Manager:
-    def __init__(self, root):
+    def __init__(self, root, *, custom_chrome=False):
         self.root = root
         root.title(f'Midway RU {VERSION} — менеджер локализации')
         root.geometry(f'{min(1240, root.winfo_screenwidth()-40)}x{min(820, root.winfo_screenheight()-90)}')
@@ -67,23 +68,25 @@ class Manager:
         bg, surface, fg, gold = carnival.BG, carnival.FIELD, carnival.TEXT, carnival.LIGHT
         for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
             tkfont.nametofont(name).configure(size=10)
-        style.configure('Status.TLabel', foreground='#a5d7ab', font=('Segoe UI', 10, 'bold'))
+        style.configure('Status.TLabel', foreground='#a5d7ab', font=('Segoe UI', 11, 'bold'))
+        self.style = style
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.archive = tk.StringVar()
         self.folder = tk.StringVar()
         self.subtitles = tk.BooleanVar(value=True)
         self.dota_keys = tk.BooleanVar(value=True)
         self.dry_run = tk.BooleanVar(value=True)
-        self.game_dry_run = tk.BooleanVar(value=True)
         self.game_state = tk.StringVar(value='Установка не проверена')
         self.quality_state = tk.StringVar(value='Соберите пакет для проверки английских строк.')
         self.state = tk.StringVar(value='Готово к работе')
+        self.state.trace_add('write', self.update_status_style)
         self.busy = False
         self.queue = Queue()
         self.controls = []
         self.metrics = [tk.StringVar(value='—') for _ in range(4)]
 
-        panel = ttk.Frame(root, padding=12)
+        self.chrome = WindowChrome(root, f'Midway RU  •  v{VERSION}', self.close) if custom_chrome and sys.platform == 'win32' else None
+        panel = ttk.Frame(root, padding=10)
         panel.pack(fill='both', expand=True)
         top = ttk.Frame(panel)
         top.pack(fill='x', pady=(0, 8))
@@ -126,7 +129,7 @@ class Manager:
         tabs.add(diagnostics_tab, text='Диагностика')
         tabs.add(journal_tab, text='Журнал')
         # Reserve the installation controls before allocating the scrollable form.
-        game = ttk.LabelFrame(main_tab, text='3 · Экспериментальная установка в Dota 2', padding=6)
+        game = ttk.LabelFrame(main_tab, text='3 · Установка в Dota 2', padding=8)
         game.pack(side='bottom', fill='x', pady=(5, 0))
         action_row = ttk.Frame(game)
         action_row.pack(side='bottom', fill='x')
@@ -136,9 +139,8 @@ class Manager:
         self.button(action_row, 'Проверить установку', lambda: self.start('game_status'))
         ttk.Label(game, textvariable=self.game_state, foreground=gold,
                   wraplength=680).pack(anchor='w', pady=(0, 3))
-        check = ttk.Checkbutton(game, text='Dry-run — только проверка, без записи в игру', variable=self.game_dry_run)
-        check.pack(anchor='w', pady=(0, 4))
-        self.controls.append(check)
+        ttk.Label(game, text='Запись только после подтверждения. Для обновления сначала удалите старый пакет.',
+                  wraplength=680).pack(anchor='w', pady=(0, 4))
         self.main_scroll = ScrollPane(main_tab)
         self.main_scroll.pack(fill='both', expand=True)
         self.diagnostic_scroll = ScrollPane(diagnostics_tab)
@@ -178,6 +180,14 @@ class Manager:
         self.button(audit_row, 'Глубокая проверка установки', lambda: self.start('game_audit'), style='Primary.TButton')
         self.audit_report = None
         self.button(audit_row, 'Открыть отчёт проверки', self.open_audit_report)
+        safe = ttk.LabelFrame(self.diagnostic_scroll.content, text='Предварительная проверка · без записи', padding=8)
+        safe.pack(fill='x', pady=(0, 8))
+        safe_row = ttk.Frame(safe)
+        safe_row.pack(fill='x')
+        self.button(safe_row, 'Пробная установка', lambda: self.start('game_install', dry_override=True))
+        self.button(safe_row, 'Пробное удаление', lambda: self.start('game_remove', dry_override=True))
+        if self.chrome:
+            self.button(safe_row, 'Системная рамка', self.chrome.toggle_native)
         test = ttk.LabelFrame(self.diagnostic_scroll.content, text='Тестовая установка (вне игры)', padding=6)
         test.pack(fill='x', pady=(0, 8))
         ttk.Label(test, text=str(Path.home()/'MidwayInstallTest'), wraplength=660).pack(anchor='w')
@@ -231,6 +241,13 @@ class Manager:
                         child.configure(style=style)
                         break
             self.style_panel_children(child, inside)
+
+    def update_status_style(self, *_):
+        value = self.state.get().lower()
+        bad = ('ошибка', 'расхождения', 'изменены', 'чужой', 'неполная')
+        caution = ('выполняется', 'изменились', 'отсутствует', 'пересоберите', 'неизвест')
+        color = '#f0a29b' if any(word in value for word in bad) else '#e6c37c' if any(word in value for word in caution) else '#a5d7ab'
+        self.style.configure('Status.TLabel', foreground=color)
 
     def reset_game_state(self, *_):
         self.game_state.set('Установка не проверена для выбранных путей')
@@ -326,10 +343,12 @@ class Manager:
         self.log.see('end')
         self.log.configure(state='disabled')
 
-    def start(self, action, expected_tag=None):
+    def start(self, action, expected_tag=None, *, dry_override=None):
         if self.busy:
             return
-        dry = self.game_dry_run.get() if action.startswith('game_') else self.dry_run.get()
+        # Main game buttons perform real operations only after explicit consent.
+        # Diagnostic preview buttons pass True independently of sandbox settings.
+        dry = (bool(dry_override) if action.startswith('game_') else self.dry_run.get())
         if action == 'remove' and not dry:
             if not messagebox.askyesno('Удаление тестовой копии',
                                        'Удалить только проверенную копию MidwayInstallTest?',
@@ -337,10 +356,11 @@ class Manager:
                 return
         confirmed = False
         if action in ('game_install', 'game_remove') and not dry:
-            confirmed = messagebox.askyesno('Экспериментальная установка',
-                'Подтверждаете, что Dota 2 закрыта? Совместимость с VAC не подтверждена. '
-                'Не используйте защищённые серверы для тестирования. Продолжить операцию?',
-                parent=self.root)
+            operation = 'Установить выбранный перевод в Dota 2?' if action == 'game_install' else 'Удалить только файлы нашего перевода из Dota 2?'
+            confirmed = messagebox.askyesno('Подтвердите действие',
+                operation + '\n\nПодтвердите, что Dota 2 закрыта. Совместимость с VAC не подтверждена. '
+                'Не используйте защищённые серверы для тестирования.',
+                default=messagebox.NO, parent=self.root)
             if not confirmed:
                 return
         args = dict(archive=self.archive.get(), folder=self.folder.get(),
@@ -352,7 +372,7 @@ class Manager:
         self.progress.configure(mode='indeterminate')
         self.progress.start(12)
         self.state.set('Выполняется операция…')
-        self.write('Операция: ' + action)
+        self.write('Операция: ' + action + (' (без записи)' if dry and action in ('game_install', 'game_remove') else ''))
         threading.Thread(target=self.worker, args=(action, args), daemon=True).start()
 
     def worker(self, action, args):
@@ -436,6 +456,7 @@ class Manager:
                 else:
                     self.state.set(states.get(result.get('state'), 'Операция завершена'))
                 self.write(json.dumps(result, ensure_ascii=False, indent=2))
+                self.last_log.set(f"[{datetime.now().strftime('%H:%M:%S')}] {self.state.get()}")
         self.root.after(100, self.poll)
 
     def close(self):
@@ -459,7 +480,7 @@ def main():
         finally:
             root.destroy()
     root = tk.Tk()
-    Manager(root)
+    Manager(root, custom_chrome='--native-window' not in sys.argv[1:])
     root.mainloop()
     return 0
 

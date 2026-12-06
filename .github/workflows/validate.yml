@@ -44,12 +44,9 @@ jobs:
         shell: pwsh
         run: |
           $buildArgs = @('--noconfirm','--clean','--onefile','--windowed','--name','MidwayRU','--paths','.','--add-data','localization:localization')
-          if (Test-Path 'MidwayTheme') {
-            $buildArgs += @('--add-data','MidwayTheme:MidwayTheme')
-            Write-Host "Embedding illustrated theme into EXE"
-          } else {
-            Write-Warning "Theme assets not committed yet; this artifact uses the fallback theme"
-          }
+          if (-not (Test-Path 'MidwayTheme')) { throw "Required artwork missing" }
+          $buildArgs += @('--add-data','MidwayTheme:MidwayTheme')
+          Write-Host "Embedding illustrated theme into EXE"
           python -m PyInstaller @buildArgs scripts/gui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Smoke test frozen package
@@ -60,7 +57,6 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Frozen self-test failed: $($process.ExitCode)" }
           Write-Host "Frozen self-test passed"
       - name: Verify embedded illustrated theme
-        if: ${{ hashFiles('MidwayTheme/*.png') != '' }}
         shell: pwsh
         run: |
           $exe = (Resolve-Path "dist/MidwayRU.exe").Path
@@ -73,8 +69,8 @@ jobs:
           $hash = (Get-FileHash "dist/MidwayRU.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  MidwayRU.exe" | Set-Content "dist/SHA256SUMS.txt" -Encoding ascii
           "Commit: $env:GITHUB_SHA" | Set-Content "dist/BUILD.txt" -Encoding ascii
-          $theme = if (Test-Path 'MidwayTheme') { 'embedded' } else { 'fallback; external artwork required' }
-          "Theme: $theme" | Add-Content "dist/BUILD.txt" -Encoding ascii
+          "Theme: embedded" | Add-Content "dist/BUILD.txt" -Encoding ascii
+          "Version: $(python -c 'from src.version import VERSION; print(VERSION)')" | Add-Content "dist/BUILD.txt" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: MidwayRU-windows-x64
