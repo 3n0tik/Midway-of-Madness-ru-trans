@@ -25,6 +25,12 @@ EVENT = re.compile(r'dark[_-]?carnival|funhouse|midway', re.I)
 CONFIG_SUFFIXES = ('.txt', '.kv', '.kv3', '.vdata', '.vdata_c', '.json', '.vdf')
 MAX_CONFIG_TOTAL = 96 * 1024 * 1024
 MAX_TEXTURE = 8 * 1024 * 1024
+# Whirlwind Rig reuses this ordinary ability icon. Visually matched against
+# the owner's event screenshot and original VPK export; Rizzrak's Saw is different.
+VERIFIED_TEXTURE_ALIASES = {
+    'dota_tooltip_ability_item_dark_carnival_relic_whirlwind_rig':
+        ('souvenir', 'panorama/images/spellicons/shredder_whirling_death_png.vtex_c'),
+}
 
 def safe_output(out, archive):
     out = out.resolve()
@@ -77,7 +83,7 @@ def matching_textures(entries, resources):
         match_kind = 'exact'
         # Event abilities often append _dc to the normal ability ID. Prefer the
         # event art if it exists; normal ability art is explicitly a fallback.
-        # Do not apply this rule to souvenirs: different items can share names.
+        # Do not apply generic suffix rules to souvenirs: different items can share names.
         if not candidates and kind == 'ability' and stem.endswith('_dc'):
             base = stem[:-3]
             for suffix, label in (('_dark_carnival', 'event_alias'), ('', 'base_ability_fallback')):
@@ -86,6 +92,10 @@ def matching_textures(entries, resources):
                 if candidates:
                     match_kind = label
                     break
+        alias = VERIFIED_TEXTURE_ALIASES.get(key)
+        if not candidates and alias and alias[0] == kind and alias[1] in resources:
+            candidates = [alias[1]]
+            match_kind = 'visually_verified_shared_ability_icon'
         result.append({'id': key, 'category': kind, 'name': entry['english'],
                        'candidates': candidates, 'match_kind': match_kind if candidates else None,
                        'status': 'unique' if len(candidates)==1 else 'ambiguous' if candidates else 'missing'})

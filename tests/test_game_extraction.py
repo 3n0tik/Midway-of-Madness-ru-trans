@@ -59,7 +59,7 @@ class GameExtractionTests(unittest.TestCase):
         paths['panorama/images/heroes/axe_png.vtex_c']={}
         self.assertEqual(next(m for m in match_hero_portraits(paths) if m['id']=='axe')['status'],'ambiguous')
 
-    def test_event_ability_alias_and_no_souvenir_guess(self):
+    def test_event_ability_and_verified_souvenir_alias(self):
         ability={'id':'dota_tooltip_ability_shredder_whirling_death_dc','category':'ability','english':'Whirling Death'}
         souvenir={'id':'dota_tooltip_ability_item_dark_carnival_relic_whirlwind_rig','category':'souvenir','english':'Whirlwind Rig'}
         base='panorama/images/spellicons/shredder_whirling_death_png.vtex_c'
@@ -68,7 +68,13 @@ class GameExtractionTests(unittest.TestCase):
         a,b=matching_textures([ability,souvenir],paths)
         self.assertEqual(a['match_kind'],'base_ability_fallback')
         self.assertEqual(a['candidates'],[base])
-        self.assertEqual(b['status'],'missing')
+        self.assertEqual(b['status'],'unique')
+        self.assertEqual(b['match_kind'],'visually_verified_shared_ability_icon')
+        self.assertEqual(b['candidates'],[base])
+        only_saw = {'panorama/images/items/dark_carnival_game_mode/dark_carnival_relic_whirling_death_png.vtex_c':{}}
+        self.assertEqual(matching_textures([souvenir],only_saw)[0]['status'],'missing')
+        direct = 'panorama/images/items/dark_carnival_game_mode/dark_carnival_relic_whirlwind_rig_png.vtex_c'
+        self.assertEqual(matching_textures([souvenir],{**paths,direct:{}})[0]['candidates'],[direct])
         paths[event]={}
         a=matching_textures([ability],paths)[0]
         self.assertEqual(a['match_kind'],'event_alias')
