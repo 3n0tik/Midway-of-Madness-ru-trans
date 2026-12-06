@@ -91,3 +91,27 @@ class BuilderTests(unittest.TestCase):
                 safe_output(root/'steamapps'/'out', root/'source')
             with self.assertRaises(ValueError):
                 safe_output(root/'new', root)
+
+    def test_v1_and_v2_embedded_resource(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'sample_dir.vpk'
+            data = b'abc123'
+            tree = b'txt\0resource/localization\0sample\0' + struct.pack(
+                '<IHHIIH',zlib.crc32(data),2,0x7fff,0,len(data)-2,0xffff)
+            tree += data[:2] + b'\0\0\0'
+            name = 'resource/localization/sample.txt'
+            for version in (1, 2):
+                with self.subTest(version=version):
+                    header = struct.pack('<III',0x55aa1234,version,len(tree))
+                    if version == 2:
+                        header += struct.pack('<IIII',len(data)-2,0,0,0)
+                    original = header + tree + data[2:]
+                    path.write_bytes(original)
+                    self.assertEqual(read_files(path,[name]), {name:data})
+                    self.assertEqual(path.read_bytes(), original)
+                    with self.assertRaises(ValueError):
+                        read_files(path,['missing.txt'])
+
+    def test_literal_newline_is_rejected(self):
+        _, counts, _ = merge({'a':r'Text\n'}, {}, {'a':r'Text\n'}, {'a':'Текст\n'})
+        self.assertEqual(counts['invalid'], 1)
