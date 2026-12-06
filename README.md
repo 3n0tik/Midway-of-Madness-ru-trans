@@ -65,4 +65,17 @@ python scripts/package.py status --package "$HOME\MidwayPackage" --vpk "D:\Steam
 
 subtitles_template.json содержит английские реплики по ключам и пустые или ранее подготовленные русские значения. Его можно отредактировать локально и указать --subtitle-dictionary с путём к результату. Если ни одной нашей реплики не применено, русский файл субтитров не помещается в VPK. Существующий официальный перевод имеет приоритет. База субтитров в репозитории пока пуста, чужой словарь BattlePass не импортирован.
 
-Формат архивов: [Source 2 Wiki — VPK](https://www.source2.wiki/FileFormats/vpk). Сборка использует собственную реализацию CRC32 и стандартных MD5-полей VPK v2; подписи нет. Не копируются ни код, ни тексты BattlePass. Дополнительные строки из dota_english/dota_russian и установка/удаление пакета в Dota остаются следующими этапами.
+Формат архивов: [Source 2 Wiki — VPK](https://www.source2.wiki/FileFormats/vpk). Сборка использует собственную реализацию CRC32 и стандартных MD5-полей VPK v2; подписи нет. Не копируются ни код, ни тексты BattlePass. Установка/удаление пакета в Dota остаются будущими этапами.
+
+### Автоматический поиск Steam и дополнительные строки ивента
+
+Можно не указывать --vpk: сборщик ищет Dota 2 в реестре Windows и библиотеках Steam, читая libraryfolders.vdf. При нескольких установках потребуется --dota-path. Сборка всегда требует новый внешний каталог.
+
+```powershell
+python scripts/package.py build --with-dota-keys --with-subtitles --out "$HOME\MidwayPackage"
+python scripts/package.py status --package "$HOME\MidwayPackage"
+```
+
+Если автоматический поиск не удался, укажите --dota-path "D:\SteamLibrary\steamapps\common\dota 2 beta". Также можно использовать --vpk или --source-dir.
+
+--with-dota-keys читает dota_english.txt и dota_russian.txt и добавляет в файл ивента только отсутствующие в нём ключи DOTA_HUD_BlessingChosen, DOTA_HUD_UnknownBlessing и DOTA_DarkCarnival_ (кроме WhackAMole), если официальный перевод отсутствует, а наш перевод соответствует текущему оригиналу. Общий ресурс dota_russian.txt в VPK не помещается. При --source-dir обе эти исходные пары TXT должны находиться рядом. Опции субтитров и общих ключей пока требуют проверки на реальных файлах Dota.
