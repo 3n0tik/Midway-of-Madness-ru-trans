@@ -12,12 +12,12 @@ def build_subtitles(raw_en, raw_ru=None, dictionary=None):
     Official subtitles are preserved if present; never replace them just to
     repack an English-only resource.
     """
-    language, en = parse(raw_en)
+    language, en = parse(raw_en, source=EN)
     if language.lower() != 'english' or not en:
         raise ValueError('Expected nonempty English subtitle resource')
     official = {}
     if raw_ru is not None:
-        language, official = parse(raw_ru)
+        language, official = parse(raw_ru, source=RU)
         if language.lower() != 'russian':
             raise ValueError('Expected Russian subtitle resource')
     dictionary = dictionary or {'english': {}, 'russian': {}}

@@ -37,8 +37,8 @@ def safe_output(out, source):
 
 def merge_event(raw, english, russian):
     """Merge the two current event resources without writing files."""
-    en_language, en = parse(raw[NAMES[0]])
-    ru_language, ru = parse(raw[NAMES[1]])
+    en_language, en = parse(raw[NAMES[0]], source=RESOURCES[0])
+    ru_language, ru = parse(raw[NAMES[1]], source=RESOURCES[1])
     if en_language.lower() != 'english' or ru_language.lower() != 'russian':
         raise ValueError('Input language mismatch')
     if not en:

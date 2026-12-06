@@ -15,7 +15,7 @@ from scripts.validate import load, unique
 from src.vpk_reader import read_files
 from src.vpk_writer import EVENT, SUBTITLES, ALLOWED, encode_package
 from src.subtitles import EN as SUB_EN, RU as SUB_RU, build_subtitles
-from src.dota_extras import EN as DOTA_EN, RU as DOTA_RU, collect_extras
+from src.dota_extras import EN as DOTA_EN, RU as DOTA_RU, collect_extras, EVENT_KEY
 from src.keyvalues import parse, render
 from src.steam_locator import locate_archive
 
@@ -163,6 +163,19 @@ def status(folder, source, *, vpk=False):
     changed = sorted(key for key in old.keys() | hashes.keys() if old.get(key) != hashes.get(key))
     return {'state': 'stale' if changed else 'fresh', 'changed_resources': changed}
 
+def diagnose(source, *, vpk=False, subtitles=False, dota_keys=False):
+    """Parse the selected resources independently; no output files are written."""
+    raw = read_inputs(Path(source), vpk, subtitles, dota_keys)
+    result = {}
+    for path, data in raw.items():
+        try:
+            key_filter = EVENT_KEY.match if path in (DOTA_EN, DOTA_RU) else None
+            language, entries = parse(data, source=path, key_filter=key_filter)
+            result[path] = {'ok': True, 'language': language, 'keys': len(entries)}
+        except ValueError as error:
+            result[path] = {'ok': False, 'error': str(error)}
+    return result
+
 def source_args(parser):
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--vpk', type=Path, help='Read-only *_dir.vpk input')
@@ -192,6 +205,10 @@ def main():
     fresh = commands.add_parser('status', help='Compare package with current source texts')
     fresh.add_argument('--package', required=True, type=Path)
     source_args(fresh)
+    diagnostic = commands.add_parser('diagnose', help='Read-only resource parser diagnostics')
+    source_args(diagnostic)
+    diagnostic.add_argument('--with-subtitles', action='store_true')
+    diagnostic.add_argument('--with-dota-keys', action='store_true')
     args = parser.parse_args()
     try:
         if args.command == 'build':
@@ -205,6 +222,12 @@ def main():
         elif args.command == 'verify':
             result = verify(args.package)
             print(json.dumps({'verified': True, 'resources': result['resources']}))
+        elif args.command == 'diagnose':
+            source, is_vpk = selected_source(args)
+            result = diagnose(source, vpk=is_vpk, subtitles=args.with_subtitles,
+                              dota_keys=args.with_dota_keys)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if any(not entry['ok'] for entry in result.values()) else 0
         else:
             source, is_vpk = selected_source(args)
             result = status(args.package, source, vpk=is_vpk)

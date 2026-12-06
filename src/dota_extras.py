@@ -12,8 +12,8 @@ RU = 'resource/localization/dota_russian.txt'
 EVENT_KEY = re.compile(r'^(?:DOTA_HUD_(?:BlessingChosen|UnknownBlessing)$|DOTA_DarkCarnival_(?!WhackAMole))')
 
 def collect_extras(raw_en, raw_ru, event_keys, reference, translations):
-    language, en = parse(raw_en)
-    ru_language, ru = parse(raw_ru)
+    language, en = parse(raw_en, source=EN, key_filter=EVENT_KEY.match)
+    ru_language, ru = parse(raw_ru, source=RU, key_filter=EVENT_KEY.match)
     if language.lower() != 'english' or ru_language.lower() != 'russian':
         raise ValueError('Shared dota resource language mismatch')
     additions = {}
