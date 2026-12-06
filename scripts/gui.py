@@ -448,6 +448,16 @@ class Manager:
 def main():
     if sys.argv[1:] == ['--self-test']:
         return selftest()
+    if sys.argv[1:] == ['--theme-self-test']:
+        # CI must verify the embedded assets, never an adjacent external folder.
+        from src.carnival_art import load, SIZES
+        root = tk.Tk()
+        try:
+            root.withdraw()
+            art = load(root, bundled_only=True)
+            return 0 if set(art) == set(SIZES) else 1
+        finally:
+            root.destroy()
     root = tk.Tk()
     Manager(root)
     root.mainloop()

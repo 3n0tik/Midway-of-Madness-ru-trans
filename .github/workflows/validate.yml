@@ -46,6 +46,9 @@ jobs:
           $buildArgs = @('--noconfirm','--clean','--onefile','--windowed','--name','MidwayRU','--paths','.','--add-data','localization:localization')
           if (Test-Path 'MidwayTheme') {
             $buildArgs += @('--add-data','MidwayTheme:MidwayTheme')
+            Write-Host "Embedding illustrated theme into EXE"
+          } else {
+            Write-Warning "Theme assets not committed yet; this artifact uses the fallback theme"
           }
           python -m PyInstaller @buildArgs scripts/gui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -56,12 +59,22 @@ jobs:
           $process = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Frozen self-test failed: $($process.ExitCode)" }
           Write-Host "Frozen self-test passed"
+      - name: Verify embedded illustrated theme
+        if: ${{ hashFiles('MidwayTheme/*.png') != '' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/MidwayRU.exe").Path
+          $process = Start-Process -FilePath $exe -ArgumentList "--theme-self-test" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Embedded theme failed: missing, invalid or wrongly sized PNG" }
+          Write-Host "All 12 embedded PNG assets verified"
       - name: Record checksum and revision
         shell: pwsh
         run: |
           $hash = (Get-FileHash "dist/MidwayRU.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  MidwayRU.exe" | Set-Content "dist/SHA256SUMS.txt" -Encoding ascii
           "Commit: $env:GITHUB_SHA" | Set-Content "dist/BUILD.txt" -Encoding ascii
+          $theme = if (Test-Path 'MidwayTheme') { 'embedded' } else { 'fallback; external artwork required' }
+          "Theme: $theme" | Add-Content "dist/BUILD.txt" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: MidwayRU-windows-x64

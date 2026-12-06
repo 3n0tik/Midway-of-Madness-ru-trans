@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tkinter as tk
 from tkinter import ttk
+from .runtime import resource_root
 
 SIZES = {'mascot': (280, 476), 'banner': (500, 100), 'panel': (128, 80),
          'metric': (128, 80), 'button': (96, 44), 'primary': (96, 44),
@@ -10,12 +11,14 @@ SIZES = {'mascot': (280, 476), 'banner': (500, 100), 'panel': (128, 80),
          'tab': (96, 44), 'tab_active': (96, 44), 'icon': (32, 25)}
 
 def directories():
+    # Prefer the exact theme shipped with this version of the executable.
+    yield resource_root() / 'MidwayTheme'
     if getattr(sys, 'frozen', False):
         yield Path(sys.executable).resolve().parent / 'MidwayTheme'
-    yield Path(__file__).resolve().parents[1] / 'MidwayTheme'
 
-def load(root):
-    for directory in directories():
+def load(root, *, bundled_only=False):
+    candidates = (resource_root() / 'MidwayTheme',) if bundled_only else directories()
+    for directory in candidates:
         try:
             images = {}
             for name, size in SIZES.items():
