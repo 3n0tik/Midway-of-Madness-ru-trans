@@ -1,0 +1,6 @@
+(function(root){'use strict';
+function plans(data,hero){return data.filter(g=>g.hero===hero);}
+function options(g,kind){if(kind==='souvenir')return g.souvenirs.map((name,i)=>({name,rank:i+1,reason:i===0?'Приоритет старта':'Запасной сувенир'}));if(kind==='augment')return g.augments.map((name,i)=>({name,rank:i+1,reason:g.skill}));if(kind!=='item')return [];return [...g.early.map(name=>({name,rank:0,reason:'Ранняя покупка'})),{name:g.boots,rank:1,reason:'Обувь'},...g.core.map((name,i)=>({name,rank:i+2,reason:i===0?'Первый ключевой предмет':'Основной маршрут'})),...g.alternatives.map((a,i)=>({name:a.name,rank:20+i,reason:a.when}))].filter((x,i,a)=>a.findIndex(y=>y.name===x.name)===i);}
+function rankOffers(g,kind,offered,owned=[]){const own=new Set(owned),selected=new Set(offered);return options(g,kind).filter(x=>selected.has(x.name)&&!own.has(x.name)).sort((a,b)=>a.rank-b.rank);}
+function nextCore(g,owned){return g.core.find(n=>!owned.includes(n))||null;}
+const api={plans,options,rankOffers,nextCore};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MidwayGuideModel=api;})(globalThis);

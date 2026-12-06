@@ -81,7 +81,7 @@ def build(out):
         raise ValueError(f'Missing expected catalog category: {counts}')
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     out.mkdir(parents=True)
-    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js'):
+    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js', 'guides-data.js', 'guides-model.js', 'guides-ui.js'):
         shutil.copyfile(ROOT/'web'/name, out/name)
     (out/'assets').mkdir()
     for name in ('icon.png', 'mascot.png', 'banner.png'):
