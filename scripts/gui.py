@@ -20,6 +20,7 @@ from src.release_check import RELEASES_URL
 from src import carnival_theme as carnival
 from datetime import datetime
 from src.window_chrome import WindowChrome
+from src.window_layout import work_area, initial_geometry, layout_mode
 
 class ScrollPane(ttk.Frame):
     """Keep long forms accessible at small window sizes and high display scaling."""
@@ -27,10 +28,14 @@ class ScrollPane(ttk.Frame):
         super().__init__(parent)
         self.canvas = tk.Canvas(self, background=carnival.BG, highlightthickness=0,
                                 width=1, height=1, takefocus=0)
-        bar = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
-        bar.pack(side='right', fill='y')
-        self.canvas.pack(side='left', fill='both', expand=True)
-        self.canvas.configure(yscrollcommand=bar.set)
+        self.bar = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+        # Keep a narrow fixed gutter so visibility changes do not reflow the form.
+        self.columnconfigure(1, minsize=self.bar.winfo_reqwidth())
+        self.canvas.grid(row=0, column=0, sticky='nsew')
+        self.bar.grid(row=0, column=1, sticky='ns')
+        self.canvas.configure(yscrollcommand=self.bar.set)
         self.content = ttk.Frame(self.canvas, padding=(2, 2, 6, 2))
         self.window = self.canvas.create_window(0, 0, anchor='nw', window=self.content)
         self.content.bind('<Configure>', self._sync)
@@ -40,6 +45,11 @@ class ScrollPane(ttk.Frame):
 
     def _sync(self, event=None):
         self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+        if self.content.winfo_height() <= self.canvas.winfo_height():
+            self.bar.grid_remove()
+            self.canvas.yview_moveto(0)
+        else:
+            self.bar.grid()
 
     def _resize(self, event):
         self.canvas.itemconfigure(self.window, width=event.width)
@@ -55,15 +65,30 @@ class ScrollPane(ttk.Frame):
         widget = self.content if widget is None else widget
         for child in widget.winfo_children():
             child.bind('<MouseWheel>', self._wheel, add='+')
+            child.bind('<FocusIn>', self.reveal_focus, add='+')
             self.bind_descendants(child)
+
+    def reveal_focus(self, event):
+        # Keyboard navigation must also reach controls outside the viewport.
+        if self.content.winfo_height() <= self.canvas.winfo_height():
+            return
+        y = event.widget.winfo_rooty() - self.content.winfo_rooty()
+        bottom = y + event.widget.winfo_height()
+        top = self.canvas.canvasy(0)
+        view_h = self.canvas.winfo_height()
+        if y < top:
+            self.canvas.yview_moveto(max(0, y-4) / self.content.winfo_height())
+        elif bottom > top + view_h:
+            self.canvas.yview_moveto(max(0, bottom-view_h+4) / self.content.winfo_height())
 
 
 class Manager:
     def __init__(self, root, *, custom_chrome=False):
         self.root = root
         root.title(f'Midway RU {VERSION} — менеджер локализации')
-        root.geometry(f'{min(1240, root.winfo_screenwidth()-40)}x{min(820, root.winfo_screenheight()-90)}')
-        root.minsize(1040, 600)
+        (width, height, x, y), minimum = initial_geometry(work_area(root))
+        root.geometry(f'{width}x{height}{x:+d}{y:+d}')
+        root.minsize(*minimum)
         style = carnival.configure(root)
         bg, surface, fg, gold = carnival.BG, carnival.FIELD, carnival.TEXT, carnival.LIGHT
         for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
@@ -90,18 +115,21 @@ class Manager:
         panel.pack(fill='both', expand=True)
         top = ttk.Frame(panel)
         top.pack(fill='x', pady=(0, 8))
-        carnival.banner(top).pack(side='left', fill='x', expand=True)
+        self.banner = carnival.banner(top)
+        self.banner.pack(side='left', fill='x', expand=True)
         release_button = ttk.Button(top, text='↻  Проверить обновления',
                                     style='Primary.TButton', command=lambda: self.start('releases'))
-        release_button.pack(side='right', padx=(10, 0), anchor='n', pady=12)
+        release_button.pack(side='right', padx=(10, 0), anchor='center', pady=4)
         self.controls.append(release_button)
         ttk.Label(panel, text='Экспериментальная установка · VAC не подтверждён · Закройте Dota 2 перед записью',
                   foreground=gold, wraplength=950).pack(anchor='w', pady=(0, 8))
         body = ttk.Frame(panel)
         body.pack(fill='both', expand=True)
         side = ttk.Frame(body, width=205)
+        self.side = side
         side.pack(side='left', fill='y', padx=(0, 12))
-        carnival.mascot(side).pack(fill='x', pady=(0, 12))
+        self.mascot = carnival.mascot(side)
+        self.mascot.pack(fill='x', pady=(0, 8))
         status = ttk.LabelFrame(side, text='Состояние', padding=10)
         status.pack(fill='x')
         ttk.Label(status, textvariable=self.state, style='Status.TLabel',
@@ -112,13 +140,16 @@ class Manager:
         ttk.Label(side, text='НЕОФИЦИАЛЬНЫЙ ПРОЕКТ', foreground=carnival.MUTED,
                   font=('Segoe UI', 8, 'bold')).pack(anchor='center', pady=10)
         content = ttk.Frame(body)
+        self.content_area = content
         content.pack(side='left', fill='both', expand=True)
         metrics = ttk.Frame(content)
-        metrics.pack(fill='x', pady=(0, 12))
+        metrics.pack(fill='x', pady=(0, 8))
+        self.metric_cells = []
         for i, (label, symbol) in enumerate(zip(
                 ('Наш перевод', 'Субтитры', 'Пропуски', 'Ресурсы VPK'), ('§', '≡', '!', '◇'))):
             cell = carnival.metric(metrics, label, self.metrics[i], symbol)
             cell.grid(row=0, column=i, sticky='nsew', padx=(0, 7 if i < 3 else 0))
+            self.metric_cells.append(cell)
             metrics.columnconfigure(i, weight=1, uniform='metric')
         tabs = ttk.Notebook(content)
         tabs.pack(fill='both', expand=True, pady=(0, 8))
@@ -173,9 +204,11 @@ class Manager:
         row = ttk.Frame(build)
         row.pack(fill='x')
         self.button(row, 'Собрать и проверить', lambda: self.start('build'), style='Primary.TButton')
+        self.build_button = self.controls[-1]
         self.button(row, 'Проверить пакет', lambda: self.start('verify'))
         self.button(row, 'Открыть папку', self.open_package)
-        ttk.Label(build, textvariable=self.quality_state, wraplength=800).pack(anchor='w', pady=(8, 0))
+        self.quality_hint = ttk.Label(build, textvariable=self.quality_state, wraplength=650)
+        self.quality_hint.pack(anchor='w', pady=(5, 0))
 
         checks = ttk.LabelFrame(self.diagnostic_scroll.content, text='Актуальность и качество', padding=6)
         checks.pack(fill='x', pady=(0, 12))
@@ -227,9 +260,9 @@ class Manager:
         bar.pack(side='right', fill='y')
         self.log.pack(side='left', fill='both', expand=True)
         self.last_log = tk.StringVar(value='—')
-        preview = ttk.LabelFrame(panel, text='Последняя запись журнала', padding=8)
-        preview.pack(side='bottom', fill='x', pady=(6, 0), before=body)
-        ttk.Label(preview, textvariable=self.last_log, wraplength=750).pack(side='left', fill='x', expand=True)
+        preview = ttk.Frame(panel, padding=(5, 2))
+        preview.pack(side='bottom', fill='x', pady=(4, 0), before=body)
+        ttk.Label(preview, textvariable=self.last_log, wraplength=650).pack(side='left', fill='x', expand=True)
         ttk.Button(preview, text='Открыть журнал', command=lambda: tabs.select(journal_tab)).pack(side='right')
         self.write('Выберите пакет или нажмите «Собрать и проверить».')
         if getattr(root, '_carnival_art', {}):
@@ -240,7 +273,37 @@ class Manager:
         self.folder.trace_add('write', self.reset_metrics)
         self.folder.trace_add('write', self.reset_game_state)
         self.archive.trace_add('write', self.reset_game_state)
+        self._layout_mode = None
+        root.bind('<Configure>', self.adapt_layout, add='+')
+        root.after_idle(self.adapt_layout)
         root.after(100, self.poll)
+
+    def adapt_layout(self, event=None):
+        if event is not None and event.widget is not self.root:
+            return
+        width, height = self.root.winfo_width(), self.root.winfo_height()
+        if width < 10 or height < 10:
+            return
+        mode = layout_mode(width, height)
+        if mode == self._layout_mode:
+            return
+        self._layout_mode = mode
+        narrow, compact = mode
+        if narrow:
+            self.side.pack_forget()
+        elif not self.side.winfo_manager():
+            self.side.pack(side='left', fill='y', padx=(0, 12), before=self.content_area)
+        self.banner.configure(height=76 if compact else 100)
+        self.mascot.configure(height=242 if compact else 324)
+        for cell in self.metric_cells:
+            if isinstance(cell, tk.Canvas):
+                cell.configure(height=64 if compact else 80)
+        # Keep essential actions on the main screen. The same quality count
+        # remains in Diagnostics when vertical space is limited.
+        if compact:
+            self.quality_hint.pack_forget()
+        elif not self.quality_hint.winfo_manager():
+            self.quality_hint.pack(anchor='w', pady=(5, 0))
 
     def style_panel_children(self, widget, inside=False):
         inside = inside or isinstance(widget, ttk.LabelFrame)

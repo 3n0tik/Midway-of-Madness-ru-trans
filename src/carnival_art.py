@@ -90,8 +90,9 @@ def banner(parent, art):
         c.create_rectangle(1,1,w-2,h-2,outline='#c99b56',width=2)
         c.create_rectangle(4,4,w-5,h-5,outline='#765034')
         c.create_rectangle(15,9,min(w-15,410),h-9,fill='#160f23',outline='')
-        c.create_text(24,18,text='Балаган безумия',font=('Georgia',24,'bold'),fill='#f2d89d',anchor='nw')
-        c.create_text(26,66,text='Midway RU  •  сборка и проверка локализации',
+        compact = h < 90
+        c.create_text(24,10 if compact else 18,text='Балаган безумия',font=('Georgia',20 if compact else 24,'bold'),fill='#f2d89d',anchor='nw')
+        c.create_text(26,46 if compact else 66,text='Midway RU  •  сборка и проверка локализации',
                       font=('Segoe UI',10),fill='#ddd0de',anchor='nw')
     c.bind('<Configure>',draw)
     return c
@@ -99,9 +100,11 @@ def banner(parent, art):
 def mascot(parent, art):
     c = tk.Canvas(parent, width=210, height=324, background='#160f23', highlightthickness=0)
     c.art = art['mascot'].zoom(2).subsample(3)
+    c.small_art = art['mascot'].subsample(2)
     def draw(event):
         c.delete('all')
-        c.create_image(event.width//2, event.height//2, image=c.art)
+        image = c.small_art if event.height < 320 or event.width < 190 else c.art
+        c.create_image(event.width//2, event.height//2, image=image)
         c.create_rectangle(2,2,event.width-3,event.height-3,outline='#c99b56',width=2)
     c.bind('<Configure>',draw)
     return c
@@ -117,10 +120,12 @@ def metric(parent,label,variable,symbol,art):
         c.delete('all')
         c.plate = nine_slice(c,art['metric'],w,h)
         c.create_image(0,0,image=c.plate,anchor='nw')
-        c.create_oval(12,17,50,55,fill='#17252b',outline='#e3b46e',width=2)
-        c.create_text(31,36,text=symbol,fill='#f2d89d',font=('Georgia',17,'bold'))
-        c.create_text(60,14,text=label,fill='#eee8df',font=('Segoe UI',9),anchor='nw')
-        c.create_text(60,34,text=variable.get(),fill='#f2d89d',font=('Georgia',21,'bold'),anchor='nw')
+        compact = h < 75
+        center = h//2
+        c.create_oval(12,center-19,50,center+19,fill='#17252b',outline='#e3b46e',width=2)
+        c.create_text(31,center,text=symbol,fill='#f2d89d',font=('Georgia',17,'bold'))
+        c.create_text(60,9 if compact else 14,text=label,fill='#eee8df',font=('Segoe UI',9),anchor='nw')
+        c.create_text(60,25 if compact else 34,text=variable.get(),fill='#f2d89d',font=('Georgia',18 if compact else 21,'bold'),anchor='nw')
     c.bind('<Configure>',draw)
     token=variable.trace_add('write',draw)
     def cleanup(event):

@@ -79,3 +79,23 @@ class CarnivalUiTests(unittest.TestCase):
         self.assertTrue(root.overrideredirect())
         manager.chrome.toggle_native()
         self.assertFalse(root.overrideredirect())
+
+    def test_preferred_size_shows_build_and_install(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'No desktop display: {error}')
+        self.addCleanup(root.destroy)
+        manager = Manager(root)
+        root.geometry('1200x900')
+        root.deiconify()
+        manager.tabs.select(manager.main_tab)
+        root.update()
+        button = manager.build_button
+        canvas = manager.main_scroll.canvas
+        self.assertTrue(button.winfo_ismapped())
+        self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),
+                             canvas.winfo_rooty()+canvas.winfo_height(),
+                             'Build action should fit without scrolling at the preferred size')
+        self.assertTrue(manager.install_button.winfo_ismapped())
+        self.assertEqual(manager._layout_mode, (False, False))
