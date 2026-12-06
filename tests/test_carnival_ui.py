@@ -77,19 +77,24 @@ class CarnivalUiTests(unittest.TestCase):
         manager = Manager(root, custom_chrome=True)
         root.update()
         self.assertIsNotNone(manager.chrome)
-        self.assertTrue(manager.chrome.active)
+        self.assertTrue(manager.chrome.active, manager.chrome.last_error)
         self.assertFalse(root.overrideredirect())
         chrome = manager.chrome
         api, hwnd = chrome.user32(), chrome.hwnd()
         style = api.GetWindowLongW(hwnd, GWL_STYLE)
         exstyle = api.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        self.assertFalse(style & WS_CAPTION)
+        self.assertEqual(style & WS_CAPTION, WS_CAPTION)
+        self.assertIsNotNone(chrome._subclass)
+        self.assertEqual(chrome._subclass_hwnd, hwnd)
+        self.assertTrue(api.IsWindowVisible(hwnd))
         self.assertTrue(style & WS_SYSMENU)
         self.assertTrue(exstyle & WS_EX_APPWINDOW)
         self.assertFalse(exstyle & WS_EX_TOOLWINDOW)
         manager.chrome.toggle_native()
         self.assertFalse(root.overrideredirect())
         self.assertEqual(api.GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION, WS_CAPTION)
+        self.assertIsNone(chrome._subclass)
+        self.assertFalse(chrome.active)
 
     def test_available_size_shows_build_and_install(self):
         try:
