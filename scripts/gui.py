@@ -20,12 +20,49 @@ from src.release_check import RELEASES_URL
 from src import carnival_theme as carnival
 from datetime import datetime
 
+class ScrollPane(ttk.Frame):
+    """Keep long forms accessible at small window sizes and high display scaling."""
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.canvas = tk.Canvas(self, background=carnival.BG, highlightthickness=0,
+                                width=1, height=1, takefocus=0)
+        bar = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        bar.pack(side='right', fill='y')
+        self.canvas.pack(side='left', fill='both', expand=True)
+        self.canvas.configure(yscrollcommand=bar.set)
+        self.content = ttk.Frame(self.canvas, padding=(2, 2, 6, 2))
+        self.window = self.canvas.create_window(0, 0, anchor='nw', window=self.content)
+        self.content.bind('<Configure>', self._sync)
+        self.canvas.bind('<Configure>', self._resize)
+        self.canvas.bind('<MouseWheel>', self._wheel)
+        self.content.bind('<MouseWheel>', self._wheel)
+
+    def _sync(self, event=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+
+    def _resize(self, event):
+        self.canvas.itemconfigure(self.window, width=event.width)
+        self._sync()
+
+    def _wheel(self, event):
+        if event.delta:
+            self.canvas.yview_scroll(-max(1, abs(event.delta)//120) if event.delta > 0 else
+                                     max(1, abs(event.delta)//120), 'units')
+        return 'break'
+
+    def bind_descendants(self, widget=None):
+        widget = self.content if widget is None else widget
+        for child in widget.winfo_children():
+            child.bind('<MouseWheel>', self._wheel, add='+')
+            self.bind_descendants(child)
+
+
 class Manager:
     def __init__(self, root):
         self.root = root
         root.title(f'Midway RU {VERSION} — менеджер локализации')
         root.geometry(f'{min(1240, root.winfo_screenwidth()-40)}x{min(820, root.winfo_screenheight()-90)}')
-        root.minsize(1040, 680)
+        root.minsize(1040, 600)
         style = carnival.configure(root)
         bg, surface, fg, gold = carnival.BG, carnival.FIELD, carnival.TEXT, carnival.LIGHT
         for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
@@ -88,13 +125,31 @@ class Manager:
         tabs.add(main_tab, text='Русификатор')
         tabs.add(diagnostics_tab, text='Диагностика')
         tabs.add(journal_tab, text='Журнал')
-        source = ttk.LabelFrame(main_tab, text='1 · Источник Dota 2', padding=6)
+        # Reserve the installation controls before allocating the scrollable form.
+        game = ttk.LabelFrame(main_tab, text='3 · Экспериментальная установка в Dota 2', padding=6)
+        game.pack(side='bottom', fill='x', pady=(5, 0))
+        action_row = ttk.Frame(game)
+        action_row.pack(side='bottom', fill='x')
+        self.button(action_row, 'Установить в игру', lambda: self.start('game_install'), style='Primary.TButton')
+        self.install_button = self.controls[-1]
+        self.button(action_row, 'Удалить из игры', lambda: self.start('game_remove'), style='Danger.TButton')
+        self.button(action_row, 'Проверить установку', lambda: self.start('game_status'))
+        ttk.Label(game, textvariable=self.game_state, foreground=gold,
+                  wraplength=680).pack(anchor='w', pady=(0, 3))
+        check = ttk.Checkbutton(game, text='Dry-run — только проверка, без записи в игру', variable=self.game_dry_run)
+        check.pack(anchor='w', pady=(0, 4))
+        self.controls.append(check)
+        self.main_scroll = ScrollPane(main_tab)
+        self.main_scroll.pack(fill='both', expand=True)
+        self.diagnostic_scroll = ScrollPane(diagnostics_tab)
+        self.diagnostic_scroll.pack(fill='both', expand=True)
+        source = ttk.LabelFrame(self.main_scroll.content, text='1 · Источник Dota 2', padding=6)
         source.pack(fill='x', pady=(0, 8))
         self.path_row(source, self.archive, 'Автопоиск', lambda: self.start('locate'), self.choose_archive)
         ttk.Label(source, text='Пустое поле = автоматический поиск Steam. Можно выбрать pak01_dir.vpk.',
                   wraplength=660).pack(anchor='w', pady=(5, 0))
 
-        build = ttk.LabelFrame(main_tab, text='2 · Языковой пакет', padding=6)
+        build = ttk.LabelFrame(self.main_scroll.content, text='2 · Языковой пакет', padding=6)
         build.pack(fill='x', pady=(0, 8))
         self.path_row(build, self.folder, 'Выбрать', self.choose_package, None)
         opts = ttk.Frame(build)
@@ -110,7 +165,7 @@ class Manager:
         self.button(row, 'Открыть папку', self.open_package)
         ttk.Label(build, textvariable=self.quality_state, wraplength=800).pack(anchor='w', pady=(8, 0))
 
-        checks = ttk.LabelFrame(diagnostics_tab, text='Актуальность и качество', padding=6)
+        checks = ttk.LabelFrame(self.diagnostic_scroll.content, text='Актуальность и качество', padding=6)
         checks.pack(fill='x', pady=(0, 12))
         ttk.Label(checks, textvariable=self.quality_state, wraplength=640).pack(anchor='w', pady=(0, 8))
         row = ttk.Frame(checks)
@@ -123,7 +178,7 @@ class Manager:
         self.button(audit_row, 'Глубокая проверка установки', lambda: self.start('game_audit'), style='Primary.TButton')
         self.audit_report = None
         self.button(audit_row, 'Открыть отчёт проверки', self.open_audit_report)
-        test = ttk.LabelFrame(diagnostics_tab, text='Тестовая установка (вне игры)', padding=6)
+        test = ttk.LabelFrame(self.diagnostic_scroll.content, text='Тестовая установка (вне игры)', padding=6)
         test.pack(fill='x', pady=(0, 8))
         ttk.Label(test, text=str(Path.home()/'MidwayInstallTest'), wraplength=660).pack(anchor='w')
         check = ttk.Checkbutton(test, text='Dry-run — только предварительная проверка', variable=self.dry_run)
@@ -135,19 +190,8 @@ class Manager:
                               ('Удалить', 'remove'), ('Статус', 'status')]:
             self.button(row, label, lambda a=action: self.start(a))
 
-        game = ttk.LabelFrame(main_tab, text='3 · Экспериментальная установка в Dota 2', padding=6)
-        game.pack(fill='x', pady=(0, 8))
-        ttk.Label(game, textvariable=self.game_state, foreground=gold, wraplength=800).pack(anchor='w', pady=(0, 6))
-        check = ttk.Checkbutton(game, text='Dry-run — только проверка, без записи в игру', variable=self.game_dry_run)
-        check.pack(anchor='w', pady=(0, 6))
-        self.controls.append(check)
-        row = ttk.Frame(game)
-        row.pack(fill='x')
-        self.button(row, 'Установить в игру', lambda: self.start('game_install'), style='Primary.TButton')
-        self.button(row, 'Удалить из игры', lambda: self.start('game_remove'), style='Danger.TButton')
-        self.button(row, 'Проверить установку', lambda: self.start('game_status'))
-        ttk.Label(game, text='Для обновления соберите новый пакет, удалите старый через менеджер и установите новый.',
-                  wraplength=800).pack(anchor='w', pady=(4, 0))
+        self.main_scroll.bind_descendants()
+        self.diagnostic_scroll.bind_descendants()
 
         log_frame = ttk.LabelFrame(journal_tab, text='Журнал операций', padding=8)
         log_frame.pack(fill='both', expand=True)

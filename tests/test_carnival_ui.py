@@ -20,3 +20,19 @@ class CarnivalUiTests(unittest.TestCase):
         self.assertIn('Проверка журнала', manager.last_log.get())
         manager.clear_log()
         self.assertEqual(manager.log.get('1.0', 'end-1c'), '')
+
+    def test_install_actions_are_outside_scroll_area(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'No desktop display: {error}')
+        self.addCleanup(root.destroy)
+        manager = Manager(root)
+        root.geometry('1040x680')
+        root.update_idletasks()
+        button = manager.install_button
+        self.assertTrue(button.winfo_ismapped())
+        self.assertLessEqual(button.winfo_rooty() + button.winfo_height(),
+                             root.winfo_rooty() + root.winfo_height())
+        self.assertNotIn(str(manager.main_scroll), str(button))
+        self.assertTrue(manager.game_dry_run.get())
