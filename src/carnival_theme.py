@@ -2,6 +2,7 @@
 import math
 import tkinter as tk
 from tkinter import ttk
+from . import carnival_art
 
 BG = '#160f23'
 PURPLE = '#2c1b3d'
@@ -48,6 +49,8 @@ def configure(root):
     style.configure('Horizontal.TProgressbar', background=GOLD, troughcolor=FIELD,
                     bordercolor='#805c3b', lightcolor=LIGHT, darkcolor='#805c3b')
     style.configure('Vertical.TScrollbar', background=PURPLE, troughcolor=FIELD)
+    root._carnival_art = carnival_art.load(root)
+    carnival_art.apply(root, style, root._carnival_art)
     return style
 
 def _star(canvas, x, y, r, color):
@@ -64,7 +67,10 @@ def _frame(canvas, w, h):
 
 def banner(parent):
     """Responsive night carnival panorama; no embedded fonts or game assets."""
-    c = tk.Canvas(parent, height=116, background=BG, highlightthickness=0)
+    art = getattr(parent.winfo_toplevel(), '_carnival_art', {})
+    if art:
+        return carnival_art.banner(parent, art)
+    c = tk.Canvas(parent, height=100, background=BG, highlightthickness=0)
     def draw(event):
         w, h = event.width, event.height
         c.delete('all')
@@ -107,7 +113,10 @@ def banner(parent):
 
 def mascot(parent):
     """Hand-drawn original mechanical jester on a carnival pedestal."""
-    c = tk.Canvas(parent, width=205, height=330, bg=BG, highlightthickness=0)
+    art = getattr(parent.winfo_toplevel(), '_carnival_art', {})
+    if art:
+        return carnival_art.mascot(parent, art)
+    c = tk.Canvas(parent, width=205, height=310, bg=BG, highlightthickness=0)
     def draw(event):
         w, h = event.width, event.height
         c.delete('all')
@@ -173,6 +182,9 @@ def mascot(parent):
     return c
 
 def metric(parent, label, variable, symbol):
+    art = getattr(parent.winfo_toplevel(), '_carnival_art', {})
+    if art:
+        return carnival_art.metric(parent, label, variable, symbol, art)
     outer = tk.Frame(parent, bg=GOLD, padx=1, pady=1)
     inner = tk.Frame(outer, bg=TEAL, padx=10, pady=8,
                      highlightbackground='#6f543c', highlightthickness=1)

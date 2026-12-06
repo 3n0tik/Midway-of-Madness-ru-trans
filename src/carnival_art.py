@@ -1,0 +1,123 @@
+"""Artwork-backed Tk theme. External PNG assets are optional; no executable code is loaded."""
+from pathlib import Path
+import sys
+import tkinter as tk
+from tkinter import ttk
+
+SIZES = {'mascot': (280, 476), 'banner': (500, 100), 'panel': (128, 80),
+         'metric': (128, 80), 'button': (96, 44), 'primary': (96, 44),
+         'danger': (96, 44), 'hover': (96, 44), 'disabled': (96, 44),
+         'tab': (96, 44), 'tab_active': (96, 44), 'icon': (32, 25)}
+
+def directories():
+    if getattr(sys, 'frozen', False):
+        yield Path(sys.executable).resolve().parent / 'MidwayTheme'
+    yield Path(__file__).resolve().parents[1] / 'MidwayTheme'
+
+def load(root):
+    for directory in directories():
+        try:
+            images = {}
+            for name, size in SIZES.items():
+                path = directory / (name + '.png')
+                if not path.is_file() or path.stat().st_size > 2_000_000:
+                    raise ValueError('Missing or oversized artwork')
+                image = tk.PhotoImage(master=root, file=str(path))
+                if (image.width(), image.height()) != size:
+                    raise ValueError('Unexpected artwork size')
+                images[name] = image
+            return images
+        except (OSError, ValueError, tk.TclError):
+            continue
+    return {}
+
+def _image_element(style, element, normal, states=(), border=(10, 8, 10, 8)):
+    style.element_create(element, 'image', normal, *states,
+                         border=border, sticky='nsew')
+
+def apply(root, style, art):
+    if not art:
+        return
+    root.iconphoto(True, art['icon'])
+    for prefix, image in (('', 'button'), ('Primary.', 'primary'), ('Danger.', 'danger')):
+        element = 'Art' + prefix.replace('.', '') + '.Button.border'
+        _image_element(style, element, art[image], (('disabled', art['disabled']), ('active', art['hover'])))
+        style.layout(prefix+'TButton', [(element, {'sticky':'nsew','children':[
+            ('Button.focus', {'sticky':'nsew','children':[
+                ('Button.padding', {'sticky':'nsew','children':[('Button.label', {'sticky':'nsew'})]})]})]})])
+        style.configure(prefix+'TButton', padding=(7, 2))
+    _image_element(style, 'Art.Notebook.tab', art['tab'], (('selected', art['tab_active']), ('active', art['hover'])))
+    style.layout('TNotebook.Tab', [('Art.Notebook.tab', {'sticky':'nsew','children':[
+        ('Notebook.padding', {'sticky':'nsew','children':[('Notebook.focus', {'sticky':'nsew','children':[
+            ('Notebook.label', {'sticky':''})]})]})]})])
+    style.configure('TNotebook.Tab', padding=(12, 3))
+    _image_element(style, 'Art.Labelframe.border', art['panel'], border=(12, 12, 12, 12))
+    style.layout('TLabelframe', [('Art.Labelframe.border', {'sticky':'nsew'})])
+    style.configure('TLabelframe', background='#133230')
+    style.configure('Panel.TFrame', background='#133230')
+    style.configure('Panel.TLabel', background='#133230', foreground='#eee8df')
+    style.configure('Panel.TCheckbutton', background='#133230', foreground='#eee8df')
+    style.map('Panel.TCheckbutton', background=[('active', '#133230')])
+
+def nine_slice(master, source, width, height, border=13):
+    """Tile the center/edge patches while retaining intact ornamental corners."""
+    width, height = max(2*border+1, width), max(2*border+1, height)
+    image = tk.PhotoImage(master=master, width=width, height=height)
+    sx = (0, border, source.width()-border, source.width())
+    sy = (0, border, source.height()-border, source.height())
+    dx = (0, border, width-border, width)
+    dy = (0, border, height-border, height)
+    for i in range(3):
+        for j in range(3):
+            master.tk.call(str(image), 'copy', str(source), '-from',
+                           sx[i],sy[j],sx[i+1],sy[j+1], '-to',
+                           dx[i],dy[j],dx[i+1],dy[j+1])
+    return image
+
+def banner(parent, art):
+    c = tk.Canvas(parent, height=100, background='#160f23', highlightthickness=0)
+    def draw(event):
+        w,h = event.width,event.height
+        c.delete('all')
+        c.create_image(w, h//2, image=art['banner'], anchor='e')
+        c.create_rectangle(1,1,w-2,h-2,outline='#c99b56',width=2)
+        c.create_rectangle(4,4,w-5,h-5,outline='#765034')
+        c.create_rectangle(15,9,min(w-15,410),h-9,fill='#160f23',outline='')
+        c.create_text(24,18,text='Балаган безумия',font=('Georgia',24,'bold'),fill='#f2d89d',anchor='nw')
+        c.create_text(26,66,text='Midway RU  •  сборка и проверка локализации',
+                      font=('Segoe UI',10),fill='#ddd0de',anchor='nw')
+    c.bind('<Configure>',draw)
+    return c
+
+def mascot(parent, art):
+    c = tk.Canvas(parent, width=210, height=324, background='#160f23', highlightthickness=0)
+    c.art = art['mascot'].zoom(2).subsample(3)
+    def draw(event):
+        c.delete('all')
+        c.create_image(event.width//2, event.height//2, image=c.art)
+        c.create_rectangle(2,2,event.width-3,event.height-3,outline='#c99b56',width=2)
+    c.bind('<Configure>',draw)
+    return c
+
+def metric(parent,label,variable,symbol,art):
+    c = tk.Canvas(parent,width=165,height=76,background='#160f23',highlightthickness=0)
+    def draw(*_):
+        if not c.winfo_exists():
+            return
+        w,h = c.winfo_width(),c.winfo_height()
+        if w<30 or h<30:
+            return
+        c.delete('all')
+        c.plate = nine_slice(c,art['metric'],w,h)
+        c.create_image(0,0,image=c.plate,anchor='nw')
+        c.create_oval(12,17,50,55,fill='#17252b',outline='#e3b46e',width=2)
+        c.create_text(31,36,text=symbol,fill='#f2d89d',font=('Georgia',17,'bold'))
+        c.create_text(60,15,text=label,fill='#eee8df',font=('Segoe UI',9),anchor='nw')
+        c.create_text(60,33,text=variable.get(),fill='#f2d89d',font=('Georgia',21,'bold'),anchor='nw')
+    c.bind('<Configure>',draw)
+    token=variable.trace_add('write',draw)
+    def cleanup(event):
+        if event.widget is c:
+            variable.trace_remove('write',token)
+    c.bind('<Destroy>',cleanup)
+    return c

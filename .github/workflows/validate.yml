@@ -41,7 +41,14 @@ jobs:
       - name: Install build tool
         run: python -m pip install -r requirements-build.txt
       - name: Build Windows executable
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name MidwayRU --paths . --add-data "localization:localization" scripts/gui.py
+        shell: pwsh
+        run: |
+          $buildArgs = @('--noconfirm','--clean','--onefile','--windowed','--name','MidwayRU','--paths','.','--add-data','localization:localization')
+          if (Test-Path 'MidwayTheme') {
+            $buildArgs += @('--add-data','MidwayTheme:MidwayTheme')
+          }
+          python -m PyInstaller @buildArgs scripts/gui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Smoke test frozen package
         shell: pwsh
         run: |

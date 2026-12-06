@@ -24,8 +24,8 @@ class Manager:
     def __init__(self, root):
         self.root = root
         root.title(f'Midway RU {VERSION} — менеджер локализации')
-        root.geometry('1220x820')
-        root.minsize(1040, 740)
+        root.geometry(f'{min(1240, root.winfo_screenwidth()-40)}x{min(820, root.winfo_screenheight()-90)}')
+        root.minsize(1040, 680)
         style = carnival.configure(root)
         bg, surface, fg, gold = carnival.BG, carnival.FIELD, carnival.TEXT, carnival.LIGHT
         for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
@@ -82,19 +82,19 @@ class Manager:
             metrics.columnconfigure(i, weight=1, uniform='metric')
         tabs = ttk.Notebook(content)
         tabs.pack(fill='both', expand=True, pady=(0, 8))
-        main_tab = ttk.Frame(tabs, padding=10)
-        diagnostics_tab = ttk.Frame(tabs, padding=10)
-        journal_tab = ttk.Frame(tabs, padding=10)
+        main_tab = ttk.Frame(tabs, padding=7)
+        diagnostics_tab = ttk.Frame(tabs, padding=7)
+        journal_tab = ttk.Frame(tabs, padding=7)
         tabs.add(main_tab, text='Русификатор')
         tabs.add(diagnostics_tab, text='Диагностика')
         tabs.add(journal_tab, text='Журнал')
-        source = ttk.LabelFrame(main_tab, text='1 · Источник Dota 2', padding=10)
+        source = ttk.LabelFrame(main_tab, text='1 · Источник Dota 2', padding=6)
         source.pack(fill='x', pady=(0, 8))
         self.path_row(source, self.archive, 'Автопоиск', lambda: self.start('locate'), self.choose_archive)
         ttk.Label(source, text='Пустое поле = автоматический поиск Steam. Можно выбрать pak01_dir.vpk.',
                   wraplength=660).pack(anchor='w', pady=(5, 0))
 
-        build = ttk.LabelFrame(main_tab, text='2 · Языковой пакет', padding=10)
+        build = ttk.LabelFrame(main_tab, text='2 · Языковой пакет', padding=6)
         build.pack(fill='x', pady=(0, 8))
         self.path_row(build, self.folder, 'Выбрать', self.choose_package, None)
         opts = ttk.Frame(build)
@@ -110,7 +110,7 @@ class Manager:
         self.button(row, 'Открыть папку', self.open_package)
         ttk.Label(build, textvariable=self.quality_state, wraplength=800).pack(anchor='w', pady=(8, 0))
 
-        checks = ttk.LabelFrame(diagnostics_tab, text='Актуальность и качество', padding=10)
+        checks = ttk.LabelFrame(diagnostics_tab, text='Актуальность и качество', padding=6)
         checks.pack(fill='x', pady=(0, 12))
         ttk.Label(checks, textvariable=self.quality_state, wraplength=640).pack(anchor='w', pady=(0, 8))
         row = ttk.Frame(checks)
@@ -123,7 +123,7 @@ class Manager:
         self.button(audit_row, 'Глубокая проверка установки', lambda: self.start('game_audit'), style='Primary.TButton')
         self.audit_report = None
         self.button(audit_row, 'Открыть отчёт проверки', self.open_audit_report)
-        test = ttk.LabelFrame(diagnostics_tab, text='Тестовая установка (вне игры)', padding=10)
+        test = ttk.LabelFrame(diagnostics_tab, text='Тестовая установка (вне игры)', padding=6)
         test.pack(fill='x', pady=(0, 8))
         ttk.Label(test, text=str(Path.home()/'MidwayInstallTest'), wraplength=660).pack(anchor='w')
         check = ttk.Checkbutton(test, text='Dry-run — только предварительная проверка', variable=self.dry_run)
@@ -135,7 +135,7 @@ class Manager:
                               ('Удалить', 'remove'), ('Статус', 'status')]:
             self.button(row, label, lambda a=action: self.start(a))
 
-        game = ttk.LabelFrame(main_tab, text='3 · Экспериментальная установка в Dota 2', padding=10)
+        game = ttk.LabelFrame(main_tab, text='3 · Экспериментальная установка в Dota 2', padding=6)
         game.pack(fill='x', pady=(0, 8))
         ttk.Label(game, textvariable=self.game_state, foreground=gold, wraplength=800).pack(anchor='w', pady=(0, 6))
         check = ttk.Checkbutton(game, text='Dry-run — только проверка, без записи в игру', variable=self.game_dry_run)
@@ -164,14 +164,29 @@ class Manager:
         self.log.pack(side='left', fill='both', expand=True)
         self.last_log = tk.StringVar(value='—')
         preview = ttk.LabelFrame(panel, text='Последняя запись журнала', padding=8)
-        preview.pack(fill='x', pady=(6, 0))
-        ttk.Label(preview, textvariable=self.last_log, wraplength=960).pack(side='left', fill='x', expand=True)
+        preview.pack(side='bottom', fill='x', pady=(6, 0), before=body)
+        ttk.Label(preview, textvariable=self.last_log, wraplength=750).pack(side='left', fill='x', expand=True)
         ttk.Button(preview, text='Открыть журнал', command=lambda: tabs.select(journal_tab)).pack(side='right')
         self.write('Выберите пакет или нажмите «Собрать и проверить».')
+        if getattr(root, '_carnival_art', {}):
+            self.style_panel_children(panel)
+            self.write('Оформление Dark Carnival: загружены иллюстрации и текстуры.')
+        else:
+            self.write('Графический комплект не найден. Распакуйте MidwayTheme рядом с MidwayRU.exe для оформления из макета.')
         self.folder.trace_add('write', self.reset_metrics)
         self.folder.trace_add('write', self.reset_game_state)
         self.archive.trace_add('write', self.reset_game_state)
         root.after(100, self.poll)
+
+    def style_panel_children(self, widget, inside=False):
+        inside = inside or isinstance(widget, ttk.LabelFrame)
+        for child in widget.winfo_children():
+            if inside:
+                for cls, style in ((ttk.Label, 'Panel.TLabel'), (ttk.Frame, 'Panel.TFrame'), (ttk.Checkbutton, 'Panel.TCheckbutton')):
+                    if isinstance(child, cls) and not child.cget('style'):
+                        child.configure(style=style)
+                        break
+            self.style_panel_children(child, inside)
 
     def reset_game_state(self, *_):
         self.game_state.set('Установка не проверена для выбранных путей')
