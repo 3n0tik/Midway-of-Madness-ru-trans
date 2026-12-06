@@ -3,13 +3,13 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/web-helper]
+    branches: [main, 'feature/**', 'fix/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,10 +19,19 @@ jobs:
         with:
           node-version: '22'
       - run: python -m unittest discover -s tests -p test_web_catalog.py -v
+      - run: python -m unittest discover -s tests -p test_game_extraction.py -v
       - run: node --test web/*.test.cjs
       - run: node --check web/app.js
       - run: node --check web/pick-ui.js
+      - run: node --check web/guides-ui.js
+      - run: node --check web/progress-ui.js
+      - run: node --check web/progress-store.js
+      - run: node --check web/icons.js
       - run: python scripts/build_web.py --out web-dist
+      - name: Install browser test runner
+        run: npm install --no-save --no-package-lock playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node web/browser-smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: Midway-Web-preview
