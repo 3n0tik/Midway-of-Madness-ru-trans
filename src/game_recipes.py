@@ -74,6 +74,9 @@ def explicit_recipes(raw, source):
                         if not isinstance(route, str):
                             break
                         parts = [s.strip() for s in route.split(';')]
+                        # Valve sometimes terminates the requirement list with a delimiter.
+                        if parts and parts[-1] == '':
+                            parts.pop()
                         if not parts or not all(REQUIREMENT.fullmatch(s) for s in parts):
                             break
                         routes.append(parts)

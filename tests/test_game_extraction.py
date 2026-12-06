@@ -37,3 +37,9 @@ class GameExtractionTests(unittest.TestCase):
         self.assertEqual(matching_textures([entry],paths)[0]['status'],'unique')
         paths['panorama/images/events/dark_carnival/item_dark_carnival_relic_moon_glaive_png.vtex_c']={}
         self.assertEqual(matching_textures([entry],paths)[0]['status'],'ambiguous')
+
+    def test_recipe_trailing_semicolon(self):
+        raw=b'"item_recipe_example" { "ItemResult" "item_example" "ItemRequirements" { "01" "item_a;item_b;" } }'
+        recipes, unresolved=explicit_recipes(raw,'sample.txt')
+        self.assertEqual(unresolved,[])
+        self.assertEqual(recipes[0]['alternatives'],[['item_a','item_b']])
