@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from scripts.package import package, verify, status as source_status, REPORT, dictionary_status
 from src.steam_locator import locate_archive
+from src.release_check import check_releases
 from src.sandbox_install import deploy, status as deployment_status
 
 def selected_archive(value=''):
@@ -35,6 +36,8 @@ def run_action(action, *, archive='', folder='', subtitles=True, dota_keys=True,
     """No GUI objects or arbitrary subprocesses; all game access is read-only."""
     home = Path.home() if home is None else Path(home)
     target = home/'MidwayInstallTest'
+    if action == 'releases':
+        return check_releases()
     if action == 'locate':
         return {'archive': str(selected_archive(archive))}
     if action == 'build':

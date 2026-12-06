@@ -7,6 +7,7 @@ from queue import Empty, Queue
 import subprocess
 import sys
 import threading
+import webbrowser
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
@@ -14,11 +15,13 @@ from tkinter import filedialog, messagebox, ttk
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.gui_actions import run_action
 from src.selftest import selftest
+from src.version import VERSION
+from src.release_check import RELEASES_URL
 
 class Manager:
     def __init__(self, root):
         self.root = root
-        root.title('Midway RU 0.9-dev — менеджер локализации')
+        root.title(f'Midway RU {VERSION} — менеджер локализации')
         root.geometry('1000x780')
         root.minsize(920, 680)
         style = ttk.Style(root)
@@ -41,7 +44,12 @@ class Manager:
 
         panel = ttk.Frame(root, padding=18)
         panel.pack(fill='both', expand=True)
-        ttk.Label(panel, text='Балаган безумия', font=('TkDefaultFont', 20, 'bold')).pack(anchor='w')
+        header = ttk.Frame(panel)
+        header.pack(fill='x')
+        ttk.Label(header, text='Балаган безумия', font=('TkDefaultFont', 20, 'bold')).pack(side='left')
+        release_button = ttk.Button(header, text='Проверить обновления', command=lambda: self.start('releases'))
+        release_button.pack(side='right')
+        self.controls.append(release_button)
         ttk.Label(panel, text='Midway RU  •  сборка и проверка локализации', 
                   font=('TkDefaultFont', 11)).pack(anchor='w', pady=(2, 8))
         ttk.Label(panel, text='Тестовый режим: файлы Dota 2 только читаются. Установка в игру отсутствует.',
@@ -214,7 +222,18 @@ class Manager:
                           'update_available':'Доступна другая версия', 'unchanged':'Пакет не изменился',
                           'removed':'Тестовая копия удалена', 'planned':'Предварительная проверка пройдена',
                           'fresh':'Исходные ресурсы актуальны', 'stale':'Исходные ресурсы изменились'}
-                if action == 'dictionaries':
+                if action == 'releases':
+                    if result['state'] == 'new_release':
+                        self.state.set('Доступна новая версия: ' + result['latest'])
+                        if messagebox.askyesno('Новая версия',
+                            f"Доступна версия {result['latest']}. Открыть страницу релизов GitHub?",
+                            parent=self.root):
+                            webbrowser.open(RELEASES_URL)
+                    elif result['state'] == 'no_release':
+                        self.state.set('Публичных стабильных релизов пока нет')
+                    else:
+                        self.state.set('Более новой стабильной версии нет')
+                elif action == 'dictionaries':
                     self.state.set({'fresh':'Словари не изменились', 'stale':'Словари изменились — пересоберите пакет',
                                     'unknown':'Старая сборка — пересоберите для проверки словарей'}[result['state']])
                 else:
