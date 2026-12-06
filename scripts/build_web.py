@@ -81,11 +81,26 @@ def build(out):
         raise ValueError(f'Missing expected catalog category: {counts}')
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     out.mkdir(parents=True)
-    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js', 'guides-data.js', 'guides-model.js', 'guides-ui.js'):
+    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js', 'guides-data.js', 'guides-model.js', 'guides-ui.js', 'icons.js', 'progress-data.js', 'progress-model.js', 'progress-store.js', 'progress-ui.js'):
         shutil.copyfile(ROOT/'web'/name, out/name)
     (out/'assets').mkdir()
     for name in ('icon.png', 'mascot.png', 'banner.png'):
         shutil.copyfile(ROOT/'MidwayTheme'/name, out/'assets'/name)
+    # Optional owner-provided PNGs; no third-party website is scraped.
+    asset_paths = []
+    game = ROOT/'web/game-assets'
+    if game.is_dir():
+        for path in sorted(game.glob('*/*.png')):
+            relative = path.relative_to(game)
+            if path.is_symlink() or relative.parts[0] not in ('hero','item','relic','souvenir','augment','ability','achievement') or not re.fullmatch(r'[a-z0-9_-]+\.png', path.name):
+                continue
+            if path.stat().st_size > 2_000_000 or path.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
+                raise ValueError(f'Invalid optional PNG: {relative}')
+            target = out/'assets/game'/relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+            asset_paths.append(relative.as_posix())
+    (out/'assets-manifest.js').write_text('globalThis.MIDWAY_ASSETS = '+json.dumps(asset_paths)+';\n', encoding='utf-8')
     payload = {'schema': 1, 'revision': revision, 'entries': entries}
     (out/'catalog.js').write_text('globalThis.MIDWAY_CATALOG = '+json.dumps(payload, ensure_ascii=False)+';\n', encoding='utf-8')
     (out/'.nojekyll').touch()

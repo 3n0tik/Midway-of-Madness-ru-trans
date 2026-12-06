@@ -23,6 +23,9 @@ jobs:
       - run: node --check web/app.js
       - run: node --check web/pick-ui.js
       - run: node --check web/guides-ui.js
+      - run: node --check web/progress-ui.js
+      - run: node --check web/progress-store.js
+      - run: node --check web/icons.js
       - run: python scripts/build_web.py --out web-dist
       - uses: actions/upload-artifact@v4
         with:
