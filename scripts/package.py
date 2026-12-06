@@ -7,8 +7,9 @@ from pathlib import Path
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.runtime import resource_root
+ROOT = resource_root()
 
 from scripts.build import NAMES, RESOURCES, merge_event, safe_output
 from scripts.validate import load, unique

@@ -7,8 +7,9 @@ import re
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.runtime import resource_root
+ROOT = resource_root()
 from src.localization import TOKEN, compatible
 SCOPE = re.compile(r'relic_|affix_|augment|souvenir|socket', re.I)
 

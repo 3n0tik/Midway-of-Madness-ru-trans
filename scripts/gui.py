@@ -11,14 +11,14 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.gui_actions import run_action
+from src.selftest import selftest
 
 class Manager:
     def __init__(self, root):
         self.root = root
-        root.title('Midway RU 0.8-dev — менеджер локализации')
+        root.title('Midway RU 0.9-dev — менеджер локализации')
         root.geometry('1000x780')
         root.minsize(920, 680)
         style = ttk.Style(root)
@@ -90,7 +90,7 @@ class Manager:
             self.button(row, label, lambda a=action: self.start(a))
 
         ttk.Label(panel, textvariable=self.state).pack(anchor='w', pady=(4, 3))
-        self.progress = ttk.Progressbar(panel, mode='indeterminate')
+        self.progress = ttk.Progressbar(panel, mode='determinate', maximum=100)
         self.progress.pack(fill='x', pady=(0, 6))
         log_frame = ttk.LabelFrame(panel, text='Журнал операций', padding=6)
         log_frame.pack(fill='both', expand=True)
@@ -176,6 +176,7 @@ class Manager:
         self.busy = True
         for widget in self.controls:
             widget.configure(state='disabled')
+        self.progress.configure(mode='indeterminate')
         self.progress.start(12)
         self.state.set('Выполняется операция…')
         self.write('Операция: ' + action)
@@ -196,7 +197,7 @@ class Manager:
         else:
             self.busy = False
             self.progress.stop()
-            self.progress.configure(value=0)
+            self.progress.configure(mode='determinate', value=0)
             for widget in self.controls:
                 widget.configure(state='normal')
             if error is not None:
@@ -229,9 +230,12 @@ class Manager:
         self.root.destroy()
 
 def main():
+    if sys.argv[1:] == ['--self-test']:
+        return selftest()
     root = tk.Tk()
     Manager(root)
     root.mainloop()
+    return 0
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

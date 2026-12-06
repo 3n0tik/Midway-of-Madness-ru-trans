@@ -29,3 +29,38 @@ jobs:
 
       - name: Validate subtitles
         run: python scripts/validate.py --scope subtitles
+
+  windows-exe:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build tool
+        run: python -m pip install -r requirements-build.txt
+      - name: Build Windows executable
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name MidwayRU --paths . --add-data "localization:localization" scripts/gui.py
+      - name: Smoke test frozen package
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/MidwayRU.exe").Path
+          $process = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Frozen self-test failed: $($process.ExitCode)" }
+          Write-Host "Frozen self-test passed"
+      - name: Record checksum and revision
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "dist/MidwayRU.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  MidwayRU.exe" | Set-Content "dist/SHA256SUMS.txt" -Encoding ascii
+          "Commit: $env:GITHUB_SHA" | Set-Content "dist/BUILD.txt" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MidwayRU-windows-x64
+          path: |
+            dist/MidwayRU.exe
+            dist/SHA256SUMS.txt
+            dist/BUILD.txt
+          if-no-files-found: error
+          retention-days: 30
