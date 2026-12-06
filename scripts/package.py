@@ -59,6 +59,13 @@ def verify(folder):
                           object_pairs_hook=unique)
     if manifest.get('schema') != 1 or manifest.get('kind') != 'midway-ru-offline':
         raise ValueError('Unexpected package manifest')
+    if 'dictionary_sha256' in manifest:
+        hashes = manifest['dictionary_sha256']
+        expected = {'english', 'russian'} | ({'subtitles'} if manifest['requested_subtitles'] else set())
+        if (not isinstance(hashes, dict) or set(hashes) != expected
+                or any(not isinstance(v, str) or len(v) != 64 or
+                       any(c not in '0123456789abcdef' for c in v) for v in hashes.values())):
+            raise ValueError('Invalid dictionary hashes')
     records = manifest['files']
     if not REQUIRED <= records.keys() or not records.keys() <= REQUIRED | OPTIONAL:
         raise ValueError('Unexpected manifest files')
@@ -86,12 +93,36 @@ def verify(folder):
         raise ValueError('VPK structure or checksums differ from expected package')
     return manifest
 
+def dictionary_hashes(english=ROOT/'localization/english.json',
+                      russian=ROOT/'localization/translations.json',
+                      subtitle_dictionary=ROOT/'localization/subtitles.json', *, subtitles=False):
+    paths = {'english': english, 'russian': russian}
+    if subtitles:
+        paths['subtitles'] = subtitle_dictionary
+    return {name: digest(Path(path).read_bytes()) for name, path in paths.items()}
+
+def dictionary_status(folder, *, english=ROOT/'localization/english.json',
+                      russian=ROOT/'localization/translations.json',
+                      subtitle_dictionary=ROOT/'localization/subtitles.json'):
+    manifest = verify(folder)
+    previous = manifest.get('dictionary_sha256')
+    if previous is None:
+        return {'state': 'unknown', 'changed_dictionaries': [],
+                'reason': 'Legacy package has no dictionary hashes; rebuild once.'}
+    current = dictionary_hashes(english, russian, subtitle_dictionary,
+                                subtitles=manifest['requested_subtitles'])
+    changed = sorted(k for k in previous.keys() | current.keys()
+                     if previous.get(k) != current.get(k))
+    return {'state': 'stale' if changed else 'fresh', 'changed_dictionaries': changed}
+
 def package(source, out, *, vpk=False, subtitles=False, dota_keys=False,
             english=ROOT/'localization/english.json',
             russian=ROOT/'localization/translations.json',
             subtitle_dictionary=ROOT/'localization/subtitles.json'):
     source, out = Path(source), Path(out)
     out = safe_output(out, source)
+    dictionary_snapshot = dictionary_hashes(english, russian, subtitle_dictionary,
+                                           subtitles=subtitles)
     raw = read_inputs(source, vpk, subtitles, dota_keys)
     event, report = merge_event(dict(zip(NAMES, (raw[p] for p in RESOURCES))),
                                 Path(english), Path(russian))
@@ -119,12 +150,16 @@ def package(source, out, *, vpk=False, subtitles=False, dota_keys=False,
         if payload is not None:
             resources[SUBTITLES] = payload
             files[SUB_TXT] = payload
+    if dictionary_hashes(english, russian, subtitle_dictionary,
+                         subtitles=subtitles) != dictionary_snapshot:
+        raise ValueError('Dictionaries changed during build; retry')
     index, chunk = encode_package(resources)
     files.update({INDEX: index, CHUNK: chunk, REPORT: json_bytes(report)})
     manifest = {
         'schema': 1, 'kind': 'midway-ru-offline', 'package_format': 'unsigned-vpk-v2',
         'requested_subtitles': subtitles, 'requested_dota_keys': dota_keys,
         'resources': sorted(resources),
+        'dictionary_sha256': dictionary_snapshot,
         'source_sha256': {path: digest(data) for path, data in raw.items()},
         'files': {name: {'size': len(data), 'sha256': digest(data)}
                   for name, data in files.items()},
@@ -205,6 +240,11 @@ def main():
     fresh = commands.add_parser('status', help='Compare package with current source texts')
     fresh.add_argument('--package', required=True, type=Path)
     source_args(fresh)
+    dictionaries = commands.add_parser('dictionaries', help='Compare package with current local dictionaries')
+    dictionaries.add_argument('--package', required=True, type=Path)
+    dictionaries.add_argument('--english', type=Path, default=ROOT/'localization/english.json')
+    dictionaries.add_argument('--russian', type=Path, default=ROOT/'localization/translations.json')
+    dictionaries.add_argument('--subtitle-dictionary', type=Path, default=ROOT/'localization/subtitles.json')
     diagnostic = commands.add_parser('diagnose', help='Read-only resource parser diagnostics')
     source_args(diagnostic)
     diagnostic.add_argument('--with-subtitles', action='store_true')
@@ -222,6 +262,11 @@ def main():
         elif args.command == 'verify':
             result = verify(args.package)
             print(json.dumps({'verified': True, 'resources': result['resources']}))
+        elif args.command == 'dictionaries':
+            result = dictionary_status(args.package, english=args.english, russian=args.russian,
+                                       subtitle_dictionary=args.subtitle_dictionary)
+            print(json.dumps(result, ensure_ascii=False))
+            return 2 if result['state'] != 'fresh' else 0
         elif args.command == 'diagnose':
             source, is_vpk = selected_source(args)
             result = diagnose(source, vpk=is_vpk, subtitles=args.with_subtitles,

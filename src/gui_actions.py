@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-from scripts.package import package, verify, status as source_status, REPORT
+from scripts.package import package, verify, status as source_status, REPORT, dictionary_status
 from src.steam_locator import locate_archive
 from src.sandbox_install import deploy, status as deployment_status
 
@@ -45,6 +45,8 @@ def run_action(action, *, archive='', folder='', subtitles=True, dota_keys=True,
         return summarize(output)
     if action == 'verify':
         return summarize(selected_package(folder))
+    if action == 'dictionaries':
+        return dictionary_status(selected_package(folder))
     if action == 'freshness':
         return source_status(selected_package(folder), selected_archive(archive), vpk=True)
     if action == 'status':

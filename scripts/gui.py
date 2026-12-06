@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,9 +18,15 @@ from src.gui_actions import run_action
 class Manager:
     def __init__(self, root):
         self.root = root
-        root.title('Midway RU 0.7-dev — менеджер локализации')
-        root.geometry('840x670')
-        root.minsize(720, 600)
+        root.title('Midway RU 0.8-dev — менеджер локализации')
+        root.geometry('1000x780')
+        root.minsize(920, 680)
+        style = ttk.Style(root)
+        for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
+            tkfont.nametofont(name).configure(size=11)
+        style.configure('TButton', padding=(10, 7))
+        style.configure('Metric.TLabel', font=('TkDefaultFont', 20, 'bold'))
+        style.configure('TLabelframe.Label', font=('TkDefaultFont', 11, 'bold'))
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.archive = tk.StringVar()
         self.folder = tk.StringVar()
@@ -30,6 +37,7 @@ class Manager:
         self.busy = False
         self.queue = Queue()
         self.controls = []
+        self.metrics = [tk.StringVar(value='—') for _ in range(4)]
 
         panel = ttk.Frame(root, padding=18)
         panel.pack(fill='both', expand=True)
@@ -39,6 +47,14 @@ class Manager:
         ttk.Label(panel, text='Тестовый режим: файлы Dota 2 только читаются. Установка в игру отсутствует.',
                   wraplength=670, foreground='#946200').pack(anchor='w', pady=(0, 12))
 
+        metrics = ttk.Frame(panel)
+        metrics.pack(fill='x', pady=(0, 12))
+        for i, label in enumerate(('Наш перевод', 'Субтитры', 'Пропуски', 'Ресурсы VPK')):
+            cell = ttk.Frame(metrics, padding=(12, 8), relief='groove')
+            cell.grid(row=0, column=i, sticky='nsew', padx=(0, 8 if i < 3 else 0))
+            metrics.columnconfigure(i, weight=1, uniform='metric')
+            ttk.Label(cell, text=label).pack(anchor='w')
+            ttk.Label(cell, textvariable=self.metrics[i], style='Metric.TLabel').pack(anchor='w')
         source = ttk.LabelFrame(panel, text='Источник — Dota 2', padding=10)
         source.pack(fill='x', pady=(0, 8))
         self.path_row(source, self.archive, 'Автопоиск', lambda: self.start('locate'), self.choose_archive)
@@ -57,7 +73,7 @@ class Manager:
         row = ttk.Frame(build)
         row.pack(fill='x')
         for label, action in [('Собрать новый пакет', 'build'), ('Проверить', 'verify'),
-                              ('Актуальность игры', 'freshness')]:
+                              ('Ресурсы игры', 'freshness'), ('Словари', 'dictionaries')]:
             self.button(row, label, lambda a=action: self.start(a))
         self.button(row, 'Открыть папку', self.open_package)
 
@@ -76,15 +92,27 @@ class Manager:
         ttk.Label(panel, textvariable=self.state).pack(anchor='w', pady=(4, 3))
         self.progress = ttk.Progressbar(panel, mode='indeterminate')
         self.progress.pack(fill='x', pady=(0, 6))
-        log_frame = ttk.Frame(panel)
+        log_frame = ttk.LabelFrame(panel, text='Журнал операций', padding=6)
         log_frame.pack(fill='both', expand=True)
-        self.log = tk.Text(log_frame, height=9, wrap='word', state='disabled')
+        self.log = tk.Text(log_frame, height=6, wrap='word', state='disabled', font=('Consolas', 10))
         bar = ttk.Scrollbar(log_frame, command=self.log.yview)
         self.log.configure(yscrollcommand=bar.set)
         bar.pack(side='right', fill='y')
         self.log.pack(side='left', fill='both', expand=True)
         self.write('Выберите ранее собранный пакет или нажмите «Собрать новый пакет».')
+        self.folder.trace_add('write', self.reset_metrics)
         root.after(100, self.poll)
+
+    def reset_metrics(self, *_):
+        for value in self.metrics:
+            value.set('—')
+
+    def show_metrics(self, result):
+        event, subtitles = result['event'], result['subtitles']
+        values = (event.get('translated', 0), subtitles.get('translated', 0),
+                  event.get('missing', 0), len(result['resources']))
+        for variable, value in zip(self.metrics, values):
+            variable.set(f'{value:,}'.replace(',', ' '))
 
     def button(self, parent, label, callback):
         widget = ttk.Button(parent, text=label, command=callback)
@@ -168,6 +196,7 @@ class Manager:
         else:
             self.busy = False
             self.progress.stop()
+            self.progress.configure(value=0)
             for widget in self.controls:
                 widget.configure(state='normal')
             if error is not None:
@@ -178,11 +207,17 @@ class Manager:
                     self.archive.set(result['archive'])
                 if action == 'build':
                     self.folder.set(result['package'])
+                if action in ('build', 'verify'):
+                    self.show_metrics(result)
                 states = {'installed':'Тестовая копия установлена', 'not_installed':'Тестовая копия отсутствует',
                           'update_available':'Доступна другая версия', 'unchanged':'Пакет не изменился',
                           'removed':'Тестовая копия удалена', 'planned':'Предварительная проверка пройдена',
                           'fresh':'Исходные ресурсы актуальны', 'stale':'Исходные ресурсы изменились'}
-                self.state.set(states.get(result.get('state'), 'Операция завершена'))
+                if action == 'dictionaries':
+                    self.state.set({'fresh':'Словари не изменились', 'stale':'Словари изменились — пересоберите пакет',
+                                    'unknown':'Старая сборка — пересоберите для проверки словарей'}[result['state']])
+                else:
+                    self.state.set(states.get(result.get('state'), 'Операция завершена'))
                 self.write(json.dumps(result, ensure_ascii=False, indent=2))
         self.root.after(100, self.poll)
 
