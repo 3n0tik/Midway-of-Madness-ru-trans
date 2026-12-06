@@ -5,6 +5,15 @@ const marks={hero:'♟',item:'⚔',souvenir:'🎭',augment:'✦',ability:'✴',r
 function paths(kind,name,id){const candidates=[];if(kind==='hero'){const key=heroMap[id]||id;if(/^[a-z0-9_]+$/.test(key||''))candidates.push(cdn+'heroes/'+key+'.png');}
 if(kind==='item'||kind==='relic'){const key=itemMap[name];if(key)candidates.push(cdn+'items/'+key+'.png');}
 if(kind==='ability'&&id){const key=id.replace(/^dota_tooltip_ability_/,'').replace(/_dc$/,'');if(/^[a-z0-9_]+$/.test(key))candidates.push(cdn+'abilities/'+key+'.png');}
-const localKey=(kind==='hero'?id:(id||name)).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-|-$/g,'');const asset=kind+'/'+localKey+'.png';if(root.MIDWAY_ASSETS?.includes(asset))candidates.unshift('assets/game/'+asset);return candidates;}
+const slug=v=>(v||'').toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-|-$/g,'');const local=[];
+const data=root.MidwayGamePools?.data;
+if((kind==='item'||kind==='relic')&&data){
+ for(const [field,category] of (kind==='relic'?[['relics','relic'],['items','item']]:[['items','item'],['relics','relic']])){
+  for(const [key,value] of Object.entries(data[field]))if(value===name)local.push(category+'/dota_tooltip_ability_'+key+'.png');
+ }
+}
+local.push(kind+'/'+slug(kind==='hero'?id:(id||name))+'.png');
+if(kind==='relic'&&id)local.push('item/'+slug(id)+'.png');
+const assets=[...new Set(local)].filter(a=>root.MIDWAY_ASSETS?.includes(a)).map(a=>'assets/game/'+a);return [...assets,...candidates];}
 function icon(kind,name,id){const wrap=document.createElement('span');wrap.className='game-icon game-icon-'+kind;wrap.setAttribute('aria-hidden','true');const fallback=document.createElement('span');fallback.className='icon-placeholder';fallback.textContent=marks[kind]||'✦';fallback.title='Условный значок';wrap.append(fallback);const candidates=paths(kind,name,id);if(candidates.length){const img=document.createElement('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';let i=0;img.addEventListener('load',()=>{fallback.hidden=true;img.classList.add('icon-loaded');});img.addEventListener('error',()=>{i++;if(i<candidates.length)img.src=candidates[i];else{img.remove();fallback.hidden=false;}});img.src=candidates[0];wrap.append(img);}return wrap;}
 const api={icon,paths};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MidwayIcons=api;})(globalThis);

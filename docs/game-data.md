@@ -52,5 +52,7 @@ explorer.exe "$HOME\MidwayWebLocal\index.html"
 
 ~~~powershell
 $cli = "$HOME\Downloads\Source2CLI\Source2Viewer-CLI.exe"
-python scripts/extract_game_data.py --out "$HOME\MidwayExtraAssets" --vrf "$cli" --missing-from "$HOME\MidwayGameAssets_v2\report.json" --missing-from "$HOME\MidwayHeroAssets\report.json"
+python scripts/extract_game_data.py --out "$HOME\MidwayExtraAssets" --vrf "$cli" --pool-items --missing-from "$HOME\MidwayGameAssets_v2\report.json" --missing-from "$HOME\MidwayHeroAssets\report.json"
 ~~~
+
+Добавьте `--pool-items`, чтобы дополнительно искать оригинальные текстуры всех 45 предметов и 22 реликвий из подтверждённого снимка. Точные совпадения сохраняются по игровому ID; неоднозначные остаются в отчёте. В интерфейсе локальные изображения имеют приоритет над CDN. Для отсутствующего Whirlwind Rig пока сохраняется заглушка, пока визуальное совпадение не подтверждено.

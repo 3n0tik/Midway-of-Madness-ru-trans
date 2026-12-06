@@ -88,3 +88,14 @@ class GameExtractionTests(unittest.TestCase):
                 select_matches([a,b],previous_reports=[path],archive_sha='other')
             with self.assertRaises(ValueError):
                 select_matches([a,b],only_ids=['not-found'])
+
+    def test_pool_entries_keep_existing_and_add_relics(self):
+        from scripts.extract_game_data import pool_texture_entries
+        existing={'id':'dota_tooltip_ability_item_a','category':'item','english':'A'}
+        data='const data={"schema":1,"items":{"item_a":"A","item_b":"B"},"relics":{"item_dc_c":"C"}};'
+        result=pool_texture_entries([existing],data)
+        self.assertEqual(len(result),3)
+        self.assertEqual(result[0],existing)
+        self.assertEqual(result[2]['category'],'relic')
+        matches=matching_textures(result,{'panorama/images/items/dc_c_png.vtex_c':{}})
+        self.assertEqual(matches[2]['status'],'unique')

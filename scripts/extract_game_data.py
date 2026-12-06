@@ -69,7 +69,7 @@ def matching_textures(entries, resources):
         key, kind = entry['id'], entry['category']
         stem = key.removeprefix('dota_tooltip_ability_')
         aliases = {stem}
-        if kind in ('item', 'souvenir', 'augment'):
+        if kind in ('item', 'souvenir', 'augment', 'relic'):
             aliases.add(stem.removeprefix('item_'))
         candidates = sorted({path for alias in aliases for path in lookup.get(alias, [])
                              if (kind == 'ability' and '/spellicons/' in path.lower()) or
@@ -97,6 +97,23 @@ def write_json(path, obj):
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
+def pool_texture_entries(entries, snapshot):
+    """Add factual pool IDs, including ordinary items absent from event localization."""
+    data, _ = json.JSONDecoder().raw_decode(snapshot.split('const data=', 1)[1].lstrip())
+    if data.get('schema') != 1:
+        raise ValueError('Unsupported pool snapshot schema')
+    result = list(entries)
+    known = {(e['category'], e['id']) for e in result}
+    for field, kind in (('items','item'),('relics','relic')):
+        for item, name in data[field].items():
+            if not re.fullmatch(r'item_[a-z0-9_]+', item) or not isinstance(name,str):
+                raise ValueError('Invalid pool item')
+            key = 'dota_tooltip_ability_' + item
+            if (kind,key) not in known:
+                result.append({'id':key,'category':kind,'english':name})
+                known.add((kind,key))
+    return result
+
 def select_matches(matches, only_ids=(), previous_reports=(), archive_sha=None):
     known = {m['id'] for m in matches}
     if set(only_ids) - known:
@@ -113,7 +130,7 @@ def select_matches(matches, only_ids=(), previous_reports=(), archive_sha=None):
             and (m['category'],m['id']) not in done]
 
 def extract(archive, out, *, vrf=None, configs=False, limit=500, heroes_only=False,
-            only_ids=(), previous_reports=()):
+            only_ids=(), previous_reports=(), pool_items=False):
     archive = archive.resolve(strict=True)
     out = safe_output(out, archive)
     if vrf is not None:
@@ -122,6 +139,8 @@ def extract(archive, out, *, vrf=None, configs=False, limit=500, heroes_only=Fal
             raise ValueError('--vrf must name Source2Viewer-CLI executable')
     resources = list_resources(archive)
     entries = catalog(load(ROOT/'localization/english.json'), load(ROOT/'localization/translations.json'))
+    if pool_items and not heroes_only:
+        entries = pool_texture_entries(entries, (ROOT/'web/game-pools.js').read_text(encoding='utf-8'))
     portraits = match_hero_portraits(resources)
     matches = portraits if heroes_only else matching_textures(entries, resources) + portraits
     archive_sha = digest(archive.read_bytes())
@@ -205,6 +224,7 @@ def main():
     source.add_argument('--dota-path', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--heroes-only', action='store_true', help='Only match and convert portraits of the 29 event heroes')
+    parser.add_argument('--pool-items', action='store_true', help='Include 45 item and 22 relic IDs from the local game-pool snapshot')
     parser.add_argument('--only-id', action='append', default=[], help='Extract just this catalog ID; repeatable')
     parser.add_argument('--missing-from', type=Path, action='append', default=[], help='Skip exported IDs listed in a prior report for this exact VPK; repeatable')
     parser.add_argument('--configs', action='store_true', help='Extract candidate configs locally and parse supported explicit KV1 recipes')
@@ -215,7 +235,7 @@ def main():
         parser.error('--limit must be 1..1000')
     try:
         extract(args.vpk or locate_archive(args.dota_path), args.out, vrf=args.vrf, configs=args.configs, limit=args.limit, heroes_only=args.heroes_only,
-                only_ids=args.only_id, previous_reports=args.missing_from)
+                only_ids=args.only_id, previous_reports=args.missing_from, pool_items=args.pool_items)
     except (OSError, ValueError) as error:
         parser.exit(1, f'Extraction error: {error}\n')
 
