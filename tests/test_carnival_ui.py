@@ -118,3 +118,24 @@ class CarnivalUiTests(unittest.TestCase):
         self.assertTrue(manager.install_button.winfo_ismapped())
         self.assertLessEqual(manager.install_button.winfo_rooty()+manager.install_button.winfo_height(),
                              root.winfo_rooty()+root.winfo_height())
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows chrome')
+    def test_initial_page_is_mapped_without_tab_switch(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'No desktop display: {error}')
+        self.addCleanup(root.destroy)
+        manager = Manager(root, custom_chrome=True)
+        settled = tk.BooleanVar(root, False)
+        root.after(250, lambda: settled.set(True))
+        root.wait_variable(settled)
+        root.update_idletasks()
+        self.assertEqual(manager.tabs.select(), str(manager.main_tab))
+        pane = manager.main_scroll
+        self.assertTrue(pane.canvas.winfo_ismapped())
+        self.assertTrue(pane.content.winfo_ismapped())
+        self.assertTrue(manager.build_button.winfo_ismapped())
+        self.assertGreater(pane.content.winfo_width(), 1)
+        self.assertGreater(pane.content.winfo_height(), 1)
+        self.assertEqual(pane.canvas.itemcget(pane.window, 'window'), str(pane.content))

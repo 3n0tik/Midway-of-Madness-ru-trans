@@ -45,7 +45,9 @@ jobs:
         run: |
           $buildArgs = @('--noconfirm','--clean','--onefile','--windowed','--name','MidwayRU','--paths','.','--add-data','localization:localization')
           if (-not (Test-Path 'MidwayTheme')) { throw "Required artwork missing" }
-          $buildArgs += @('--add-data','MidwayTheme:MidwayTheme')
+          python scripts/build_icon.py --output build/MidwayRU.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $buildArgs += @('--add-data','MidwayTheme:MidwayTheme','--icon','build/MidwayRU.ico')
           Write-Host "Embedding illustrated theme into EXE"
           python -m PyInstaller @buildArgs scripts/gui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

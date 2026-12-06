@@ -95,6 +95,7 @@ class WindowChrome:
             api.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x37)
             self.active = True
             self.grip.place(relx=1, rely=1, anchor='se')
+            self.root.event_generate('<<ChromeChanged>>', when='tail')
         except (OSError, AttributeError, tk.TclError):
             self.native()
 
@@ -105,6 +106,7 @@ class WindowChrome:
         self.grip.place_forget()
         self.bar.pack_forget()
         self.root.overrideredirect(False)
+        self.root.event_generate('<<ChromeChanged>>', when='tail')
 
     def toggle_native(self, event=None):
         if self.active:

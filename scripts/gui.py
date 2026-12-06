@@ -40,8 +40,30 @@ class ScrollPane(ttk.Frame):
         self.window = self.canvas.create_window(0, 0, anchor='nw', window=self.content)
         self.content.bind('<Configure>', self._sync)
         self.canvas.bind('<Configure>', self._resize)
+        self.canvas.bind('<Map>', self.schedule_refresh, add='+')
+        self._refresh_job = None
         self.canvas.bind('<MouseWheel>', self._wheel)
         self.content.bind('<MouseWheel>', self._wheel)
+
+    def schedule_refresh(self, event=None):
+        if self._refresh_job is not None:
+            self.after_cancel(self._refresh_job)
+        self._refresh_job = self.after_idle(self.refresh_visible)
+
+    def refresh_visible(self):
+        self._refresh_job = None
+        if not self.canvas.winfo_ismapped() or self.canvas.winfo_width() <= 1:
+            return
+        # A Windows chrome transition can leave an embedded canvas window
+        # unmapped even though its notebook page is selected. Reattach it
+        # after the native geometry negotiation, keeping the scroll position.
+        fraction = self.canvas.yview()[0]
+        self.canvas.itemconfigure(self.window, window='')
+        self.canvas.itemconfigure(self.window, window=self.content,
+                                  width=self.canvas.winfo_width(), state='normal')
+        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+        self.canvas.yview_moveto(fraction)
+        self.after_idle(self._sync)
 
     def _sync(self, event=None):
         self.canvas.configure(scrollregion=self.canvas.bbox('all'))
@@ -276,7 +298,15 @@ class Manager:
         self._layout_mode = None
         root.bind('<Configure>', self.adapt_layout, add='+')
         root.after_idle(self.adapt_layout)
+        root.bind('<<ChromeChanged>>', self.refresh_active_page, add='+')
+        tabs.bind('<<NotebookTabChanged>>', self.refresh_active_page, add='+')
+        root.after_idle(self.refresh_active_page)
+        root.after(100, self.refresh_active_page)
         root.after(100, self.poll)
+
+    def refresh_active_page(self, event=None):
+        for pane in (self.main_scroll, self.diagnostic_scroll):
+            pane.schedule_refresh()
 
     def adapt_layout(self, event=None):
         if event is not None and event.widget is not self.root:
