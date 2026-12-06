@@ -1,0 +1,39 @@
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+from src.game_resource_index import list_resources
+from src.game_recipes import explicit_recipes
+from scripts.extract_game_data import config_candidate, matching_textures, safe_output
+
+class GameExtractionTests(unittest.TestCase):
+    def test_list_index_read_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'sample_dir.vpk'
+            raw = b'123'
+            tree = b'txt\0scripts/npc\0npc_items\0'+struct.pack('<IHHIIH',zlib.crc32(raw),0,0x7fff,0,len(raw),0xffff)+b'\0\0\0'
+            original=struct.pack('<7I',0x55aa1234,2,len(tree),len(raw),0,0,0)+tree+raw
+            path.write_bytes(original)
+            self.assertEqual(list_resources(path)['scripts/npc/npc_items.txt']['size'],3)
+            self.assertEqual(path.read_bytes(),original)
+            self.assertTrue(config_candidate('scripts/npc/npc_items.txt'))
+            self.assertTrue(config_candidate('scripts/npc/dark_carnival/pool.vdata_c'))
+            self.assertFalse(config_candidate('scripts/items/items_game.txt'))
+            with self.assertRaises(ValueError):
+                safe_output(Path(temp)/'steamapps'/'new',path)
+    def test_explicit_recipes_preserve_duplicate_components_and_alternatives(self):
+        raw=b'"DOTAAbilities" { "item_recipe_example" { "ItemResult" "item_example" "ItemCost" "500" "ItemRequirements" { "01" "item_a;item_a" "02" "item_b;item_c*" } } }'
+        records, bad=explicit_recipes(raw,'sample.txt')
+        self.assertEqual(bad,[])
+        self.assertEqual(records[0]['alternatives'],[['item_a','item_a'],['item_b','item_c*']])
+        self.assertEqual(records[0]['recipe_cost'],500)
+        self.assertEqual(records[0]['result_id'],'item_example')
+        with self.assertRaises(ValueError):
+            explicit_recipes(b'#base "other.txt"','test')
+    def test_no_guessed_texture(self):
+        entry={'id':'dota_tooltip_ability_item_dark_carnival_relic_moon_glaive','category':'souvenir','english':'Nightsilver Glaive'}
+        paths={'panorama/images/items/dark_carnival_relic_moon_glaive_png.vtex_c':{},'panorama/images/items/other_moon_glaive_png.vtex_c':{}}
+        self.assertEqual(matching_textures([entry],paths)[0]['status'],'unique')
+        paths['panorama/images/events/dark_carnival/item_dark_carnival_relic_moon_glaive_png.vtex_c']={}
+        self.assertEqual(matching_textures([entry],paths)[0]['status'],'ambiguous')

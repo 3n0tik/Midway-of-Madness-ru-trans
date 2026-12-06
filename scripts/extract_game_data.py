@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Local discovery and optional extraction. Never writes to Steam/Dota."""
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.game_resource_index import list_resources
+from src.game_recipes import explicit_recipes
+from src.vpk_reader import read_files, MAX_RESOURCE
+from src.steam_locator import locate_archive
+from scripts.build_web import catalog, load
+
+PNG = b'\x89PNG\r\n\x1a\n'
+EVENT = re.compile(r'dark[_-]?carnival|funhouse|midway', re.I)
+CONFIG_SUFFIXES = ('.txt', '.kv', '.kv3', '.vdata', '.vdata_c', '.json', '.vdf')
+MAX_CONFIG_TOTAL = 96 * 1024 * 1024
+MAX_TEXTURE = 8 * 1024 * 1024
+
+def safe_output(out, archive):
+    out = out.resolve()
+    if out.exists():
+        raise ValueError('Output must be a new directory')
+    if any(p.lower() in {'steam', 'steamapps', 'dota 2 beta', 'dota', 'dota_russian'} for p in out.parts):
+        raise ValueError('Output must be outside Steam and Dota')
+    if out.is_relative_to(archive.parent) or archive.is_relative_to(out) or out == ROOT or ROOT.is_relative_to(out):
+        raise ValueError('Output would overlap source files')
+    return out
+
+def config_candidate(name):
+    low = name.lower()
+    if not low.startswith('scripts/') or not low.endswith(CONFIG_SUFFIXES):
+        return False
+    if EVENT.search(low):
+        return True
+    return PurePosixPath(low).name in {
+        'npc_items.txt', 'npc_heroes.txt', 'items.txt', 'heroes.txt',
+        'npc_items_custom.txt', 'items.vdata', 'items.vdata_c',
+        'heroes.vdata', 'heroes.vdata_c', 'npc_items.vdata_c', 'npc_heroes.vdata_c'
+    }
+
+def texture_stem(name):
+    base = PurePosixPath(name.lower()).name
+    if base.endswith('.vtex_c'):
+        return re.sub(r'_(png|psd|tga|webp)$', '', base[:-7])
+    if base.endswith('.png'):
+        return base[:-4]
+    return None
+
+def matching_textures(entries, resources):
+    lookup = defaultdict(list)
+    for name in resources:
+        if not name.lower().startswith('panorama/images/'):
+            continue
+        stem = texture_stem(name)
+        if stem:
+            lookup[stem].append(name)
+    result = []
+    for entry in entries:
+        key, kind = entry['id'], entry['category']
+        stem = key.removeprefix('dota_tooltip_ability_')
+        aliases = {stem}
+        if kind in ('item', 'souvenir', 'augment'):
+            aliases.add(stem.removeprefix('item_'))
+        candidates = sorted({path for alias in aliases for path in lookup.get(alias, [])
+                             if (kind == 'ability' and '/spellicons/' in path.lower()) or
+                             (kind != 'ability' and ('/items/' in path.lower() or EVENT.search(path)))})
+        result.append({'id': key, 'category': kind, 'name': entry['english'],
+                       'candidates': candidates, 'status': 'unique' if len(candidates)==1 else 'ambiguous' if candidates else 'missing'})
+    return result
+
+def write_json(path, obj):
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def extract(archive, out, *, vrf=None, configs=False, limit=500):
+    archive = archive.resolve(strict=True)
+    out = safe_output(out, archive)
+    if vrf is not None:
+        vrf = vrf.resolve(strict=True)
+        if not vrf.is_file():
+            raise ValueError('--vrf must name Source2Viewer-CLI executable')
+    resources = list_resources(archive)
+    entries = catalog(load(ROOT/'localization/english.json'), load(ROOT/'localization/translations.json'))
+    matches = matching_textures(entries, resources)
+    config_names = sorted(n for n in resources if config_candidate(n))
+    inventory = [{'path': n, **resources[n]} for n in config_names]
+    event_images = [{'path': n, **resources[n]} for n in sorted(resources)
+                    if n.lower().startswith('panorama/images/') and EVENT.search(n) and texture_stem(n)]
+    out.mkdir(parents=True)
+    report = {'schema':1, 'archive':archive.name, 'directory_sha256':digest(archive.read_bytes()),
+              'resource_count':len(resources), 'config_candidates':inventory,
+              'event_image_candidates':event_images, 'texture_matches':matches,
+              'recipes':[], 'config_results':[], 'hero_pool_status':'not_parsed',
+              'note':'A recipe definition does not establish event availability. Pool schema must be verified separately.'}
+    if configs:
+        consumed = 0
+        for name in config_names:
+            size = resources[name]['size']
+            if size > MAX_RESOURCE or consumed + size > MAX_CONFIG_TOTAL:
+                report['config_results'].append({'path':name,'status':'size_limit'})
+                continue
+            consumed += size
+            try:
+                raw = read_files(archive, [name])[name]
+                target = out/'configs'/Path(*PurePosixPath(name).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+                record = {'path':name,'sha256':digest(raw),'status':'extracted'}
+                if name.lower().endswith(('.txt','.kv','.vdf')):
+                    try:
+                        recipes, unresolved = explicit_recipes(raw, name)
+                        report['recipes'].extend(recipes)
+                        record.update(recipe_count=len(recipes), unresolved=unresolved)
+                    except (ValueError, UnicodeError) as err:
+                        record.update(parse_status='review_required', error=str(err))
+                else:
+                    record['parse_status'] = 'review_required'
+                report['config_results'].append(record)
+            except (OSError, ValueError) as err:
+                report['config_results'].append({'path':name,'status':'error','error':str(err)})
+    if vrf is not None:
+        selected = [m for m in matches if m['status']=='unique'][:limit]
+        for m in selected:
+            name = m['candidates'][0]
+            if resources[name]['size'] > MAX_TEXTURE:
+                m['status'] = 'size_limit'
+                continue
+            target = out/'game-assets'/m['category']/(m['id']+'.png')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                raw = read_files(archive, [name])[name]
+                with tempfile.TemporaryDirectory(prefix='midway-texture-') as tmp:
+                    src = Path(tmp)/('texture.png' if name.endswith('.png') else 'texture.vtex_c')
+                    src.write_bytes(raw)
+                    dst = Path(tmp)/'converted.png'
+                    if name.endswith('.png'):
+                        shutil.copyfile(src, dst)
+                    else:
+                        subprocess.run([str(vrf), '-i', str(src), '-o', str(dst)], check=True,
+                                       timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                    image = dst.read_bytes()
+                    if not image.startswith(PNG) or len(image)>2_000_000:
+                        raise ValueError('Not a supported size PNG')
+                    target.write_bytes(image)
+                m.update(status='exported', sha256=digest(image), output=target.relative_to(out).as_posix())
+            except (OSError, ValueError, subprocess.SubprocessError) as err:
+                m.update(status='conversion_error',error=str(err))
+    write_json(out/'report.json', report)
+    summary = {'config_candidates':len(config_names),'event_images':len(event_images),
+               'texture_matches':{status:sum(m['status']==status for m in matches) for status in sorted({m['status'] for m in matches})},
+               'explicit_recipes':len(report['recipes']), 'hero_pools':report['hero_pool_status']}
+    print(json.dumps(summary, ensure_ascii=False))
+    return report
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--vpk', type=Path)
+    source.add_argument('--dota-path', type=Path)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--configs', action='store_true', help='Extract candidate configs locally and parse supported explicit KV1 recipes')
+    parser.add_argument('--vrf', type=Path, help='Optional installed Source2Viewer-CLI.exe path')
+    parser.add_argument('--limit', type=int, default=500, help='Maximum unique texture conversions')
+    args = parser.parse_args()
+    if not 1<=args.limit<=1000:
+        parser.error('--limit must be 1..1000')
+    try:
+        extract(args.vpk or locate_archive(args.dota_path), args.out, vrf=args.vrf, configs=args.configs, limit=args.limit)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'Extraction error: {error}\n')
+
+if __name__ == '__main__':
+    main()
