@@ -767,7 +767,7 @@
     "DOTA_Tooltip_modifier_item_dark_carnival_relic_supernova_egg_Description": "Взрывается и воскрешает своего владельца, когда это заканчивается.",
     "DOTA_Tooltip_ability_item_dark_carnival_relic_shopkeepers_favor_Description": "Первые %free_rerolls% замен(ы) товаров в лавке на каждом этапе бесплатны и не повышают цену замены.",
     "DOTA_Tooltip_Ability_item_dark_carnival_relic_shopkeepers_favor_free_rerolls": "БЕСПЛАТНЫЕ ЗАМЕНЫ:",
-    "DOTA_Tooltip_ability_item_dark_carnival_relic_dark_rift_scythe_Description": "Убийство врага даёт эффект прорубающего урона, дальность которого увеличивается на %distance_per_kill% за каждое убийство (в %captain_kill_distance_multiplier%x больше за капитанов). Каждое увеличение дальности действует %stack_duration% сек. Атаки ближнего боя наносят %cleave_damage_pct%%% прорубающего урона.",
+    "DOTA_Tooltip_ability_item_dark_carnival_relic_dark_rift_scythe_Description": "Убийство врага даёт эффект прорубающего урона, дальность которого увеличивается на %distance_per_kill% за каждое убийство (для капитанов — %captain_kill_distance_multiplier%x). Каждое увеличение дальности действует %stack_duration% сек. Атаки ближнего боя наносят %cleave_damage_pct%%% прорубающего урона.",
     "DOTA_Tooltip_ability_item_dark_carnival_relic_dark_rift_scythe_Note0": "Бонус от убийств может достигать максимума в %max_distance% единиц.",
     "DOTA_Tooltip_Ability_item_dark_carnival_relic_dark_rift_scythe_distance_per_kill": "РОСТ ПРОРУБА ЗА УБИЙСТВО:",
     "DOTA_Tooltip_Ability_item_dark_carnival_relic_dark_rift_scythe_captain_kill_distance_multiplier": "МНОЖИТЕЛЬ ЗА УБИЙСТВО КАПИТАНА:",

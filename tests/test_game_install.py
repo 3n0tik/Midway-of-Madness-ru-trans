@@ -1,4 +1,6 @@
 import tempfile
+import struct
+import zlib
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -72,3 +74,29 @@ class GameInstallationTests(unittest.TestCase):
         self.assertEqual(game_status(self.archive)['state'], 'partial')
         self.act('remove', dry_run=False, confirmed=True)
         self.assertEqual(game_status(self.archive)['state'], 'not_installed')
+
+    def test_real_vpk_freshness_and_originals_unchanged(self):
+        # Use a synthetic original VPK, without mocking freshness verification.
+        raw = [render({'x':'Hello'}, 'english'), render({})]
+        def write_source(texts):
+            tree = b'txt\0resource/localization\0'
+            chunk = b''
+            for name, data in zip(NAMES, texts):
+                tree += name[:-4].encode() + b'\0' + struct.pack(
+                    '<IHHIIH', zlib.crc32(data), 0, 0, len(chunk), len(data), 0xffff)
+                chunk += data
+            tree += b'\0\0\0'
+            self.archive.write_bytes(struct.pack('<III', 0x55aa1234, 1, len(tree))+tree)
+            self.archive.with_name('pak01_000.vpk').write_bytes(chunk)
+        write_source(raw)
+        before = self.archive.read_bytes()
+        chunk_before = self.archive.with_name('pak01_000.vpk').read_bytes()
+        from scripts.package import status
+        with patch('src.game_install.source_status', wraps=status):
+            self.assertEqual(self.act('install', dry_run=False, confirmed=True)['state'], 'installed')
+            self.act('remove', dry_run=False, confirmed=True)
+            self.assertEqual(self.archive.read_bytes(), before)
+            self.assertEqual(self.archive.with_name('pak01_000.vpk').read_bytes(), chunk_before)
+            write_source([render({'x':'Changed'}, 'english'), raw[1]])
+            with self.assertRaisesRegex(ValueError, 'resources changed'):
+                self.act('install')
