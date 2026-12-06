@@ -1,6 +1,7 @@
 import unittest
 import tkinter as tk
 from scripts.gui import Manager
+from src.window_layout import initial_geometry, layout_mode, work_area
 from unittest.mock import patch
 import sys
 
@@ -80,22 +81,40 @@ class CarnivalUiTests(unittest.TestCase):
         manager.chrome.toggle_native()
         self.assertFalse(root.overrideredirect())
 
-    def test_preferred_size_shows_build_and_install(self):
+    def test_available_size_shows_build_and_install(self):
         try:
             root = tk.Tk()
         except tk.TclError as error:
             self.skipTest(f'No desktop display: {error}')
         self.addCleanup(root.destroy)
         manager = Manager(root)
-        root.geometry('1200x900')
+        (width, height, x, y), _ = initial_geometry(work_area(root))
+        root.geometry(f'{width}x{height}{x:+d}{y:+d}')
         root.deiconify()
         manager.tabs.select(manager.main_tab)
         root.update()
+        manager.adapt_layout()
+        root.update()
+        actual_size = root.winfo_width(), root.winfo_height()
+        expected_mode = layout_mode(*actual_size)
+        self.assertEqual(manager._layout_mode, expected_mode,
+                         f'requested={(width, height)}, actual={actual_size}')
+        self.assertEqual(bool(manager.side.winfo_manager()), not expected_mode[0])
+        self.assertEqual(bool(manager.quality_hint.winfo_manager()), not expected_mode[1])
         button = manager.build_button
         canvas = manager.main_scroll.canvas
         self.assertTrue(button.winfo_ismapped())
-        self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),
-                             canvas.winfo_rooty()+canvas.winfo_height(),
-                             'Build action should fit without scrolling at the preferred size')
+        if expected_mode == (False, False):
+            self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),
+                                 canvas.winfo_rooty()+canvas.winfo_height(),
+                                 'Build action should fit without scrolling at the preferred size')
+        else:
+            # Compact desktops must allow reaching every action by scrolling.
+            canvas.yview_moveto(1)
+            root.update()
+            self.assertGreaterEqual(button.winfo_rooty(), canvas.winfo_rooty())
+            self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),
+                                 canvas.winfo_rooty()+canvas.winfo_height())
         self.assertTrue(manager.install_button.winfo_ismapped())
-        self.assertEqual(manager._layout_mode, (False, False))
+        self.assertLessEqual(manager.install_button.winfo_rooty()+manager.install_button.winfo_height(),
+                             root.winfo_rooty()+root.winfo_height())

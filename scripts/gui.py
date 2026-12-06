@@ -281,7 +281,12 @@ class Manager:
     def adapt_layout(self, event=None):
         if event is not None and event.widget is not self.root:
             return
-        width, height = self.root.winfo_width(), self.root.winfo_height()
+        # Configure carries the actual client geometry, not the requested
+        # geometry (which Windows may clamp to the current desktop).
+        if event is None:
+            width, height = self.root.winfo_width(), self.root.winfo_height()
+        else:
+            width, height = event.width, event.height
         if width < 10 or height < 10:
             return
         mode = layout_mode(width, height)
