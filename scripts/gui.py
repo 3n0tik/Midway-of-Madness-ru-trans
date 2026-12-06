@@ -17,32 +17,20 @@ from src.gui_actions import run_action
 from src.selftest import selftest
 from src.version import VERSION
 from src.release_check import RELEASES_URL
+from src import carnival_theme as carnival
+from datetime import datetime
 
 class Manager:
     def __init__(self, root):
         self.root = root
         root.title(f'Midway RU {VERSION} — менеджер локализации')
-        root.geometry('1040x760')
-        root.minsize(920, 680)
-        style = ttk.Style(root)
-        style.theme_use('clam')
-        bg, surface, fg, gold = '#15191f', '#26303a', '#e7e9ed', '#d5b474'
-        root.configure(background=bg)
-        style.configure('.', background=bg, foreground=fg, bordercolor='#414b56', lightcolor=surface, darkcolor=surface, troughcolor=surface)
-        style.configure('TButton', background=surface, foreground=fg)
-        style.map('TButton', background=[('active', '#3b4957')], foreground=[('disabled', '#89939c')])
-        style.configure('Primary.TButton', background='#b99a61', foreground='#15191f')
-        style.map('Primary.TButton', background=[('active', '#e0bf83')])
-        style.configure('TEntry', fieldbackground=surface, foreground=fg, insertcolor=fg)
-        style.configure('TNotebook.Tab', padding=(18, 8), background=surface, foreground=fg)
-        style.map('TNotebook.Tab', background=[('selected', '#394653')], foreground=[('selected', gold)])
-        style.configure('TLabelframe.Label', foreground=gold)
-        style.configure('Horizontal.TProgressbar', background=gold)
+        root.geometry('1220x820')
+        root.minsize(1040, 740)
+        style = carnival.configure(root)
+        bg, surface, fg, gold = carnival.BG, carnival.FIELD, carnival.TEXT, carnival.LIGHT
         for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont'):
-            tkfont.nametofont(name).configure(size=11)
-        style.configure('TButton', padding=(10, 7))
-        style.configure('Metric.TLabel', font=('TkDefaultFont', 20, 'bold'))
-        style.configure('TLabelframe.Label', font=('TkDefaultFont', 11, 'bold'))
+            tkfont.nametofont(name).configure(size=10)
+        style.configure('Status.TLabel', foreground='#a5d7ab', font=('Segoe UI', 10, 'bold'))
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.archive = tk.StringVar()
         self.folder = tk.StringVar()
@@ -58,28 +46,41 @@ class Manager:
         self.controls = []
         self.metrics = [tk.StringVar(value='—') for _ in range(4)]
 
-        panel = ttk.Frame(root, padding=18)
+        panel = ttk.Frame(root, padding=12)
         panel.pack(fill='both', expand=True)
-        header = ttk.Frame(panel)
-        header.pack(fill='x')
-        ttk.Label(header, text='Балаган безумия', font=('TkDefaultFont', 20, 'bold')).pack(side='left')
-        release_button = ttk.Button(header, text='Проверить обновления', command=lambda: self.start('releases'))
-        release_button.pack(side='right')
+        top = ttk.Frame(panel)
+        top.pack(fill='x', pady=(0, 8))
+        carnival.banner(top).pack(side='left', fill='x', expand=True)
+        release_button = ttk.Button(top, text='↻  Проверить обновления',
+                                    style='Primary.TButton', command=lambda: self.start('releases'))
+        release_button.pack(side='right', padx=(10, 0), anchor='n', pady=12)
         self.controls.append(release_button)
-        ttk.Label(panel, text='Midway RU  •  сборка и проверка локализации', 
-                  font=('TkDefaultFont', 11)).pack(anchor='w', pady=(2, 8))
-        ttk.Label(panel, text='Экспериментальная установка: совместимость с VAC не подтверждена. Закройте Dota 2 перед записью.',
-                  wraplength=800, foreground=gold).pack(anchor='w', pady=(0, 12))
-
-        metrics = ttk.Frame(panel)
+        ttk.Label(panel, text='Экспериментальная установка · VAC не подтверждён · Закройте Dota 2 перед записью',
+                  foreground=gold, wraplength=950).pack(anchor='w', pady=(0, 8))
+        body = ttk.Frame(panel)
+        body.pack(fill='both', expand=True)
+        side = ttk.Frame(body, width=205)
+        side.pack(side='left', fill='y', padx=(0, 12))
+        carnival.mascot(side).pack(fill='x', pady=(0, 12))
+        status = ttk.LabelFrame(side, text='Состояние', padding=10)
+        status.pack(fill='x')
+        ttk.Label(status, textvariable=self.state, style='Status.TLabel',
+                  wraplength=170).pack(anchor='w', pady=(0, 8))
+        ttk.Label(status, text='Ход операции').pack(anchor='w')
+        self.progress = ttk.Progressbar(status, mode='determinate', maximum=100, length=170)
+        self.progress.pack(fill='x', pady=(5, 0))
+        ttk.Label(side, text='НЕОФИЦИАЛЬНЫЙ ПРОЕКТ', foreground=carnival.MUTED,
+                  font=('Segoe UI', 8, 'bold')).pack(anchor='center', pady=10)
+        content = ttk.Frame(body)
+        content.pack(side='left', fill='both', expand=True)
+        metrics = ttk.Frame(content)
         metrics.pack(fill='x', pady=(0, 12))
-        for i, label in enumerate(('Наш перевод', 'Субтитры', 'Пропуски', 'Ресурсы VPK')):
-            cell = ttk.Frame(metrics, padding=(12, 8), relief='groove')
-            cell.grid(row=0, column=i, sticky='nsew', padx=(0, 8 if i < 3 else 0))
+        for i, (label, symbol) in enumerate(zip(
+                ('Наш перевод', 'Субтитры', 'Пропуски', 'Ресурсы VPK'), ('§', '≡', '!', '◇'))):
+            cell = carnival.metric(metrics, label, self.metrics[i], symbol)
+            cell.grid(row=0, column=i, sticky='nsew', padx=(0, 7 if i < 3 else 0))
             metrics.columnconfigure(i, weight=1, uniform='metric')
-            ttk.Label(cell, text=label).pack(anchor='w')
-            ttk.Label(cell, textvariable=self.metrics[i], style='Metric.TLabel').pack(anchor='w')
-        tabs = ttk.Notebook(panel)
+        tabs = ttk.Notebook(content)
         tabs.pack(fill='both', expand=True, pady=(0, 8))
         main_tab = ttk.Frame(tabs, padding=10)
         diagnostics_tab = ttk.Frame(tabs, padding=10)
@@ -104,12 +105,19 @@ class Manager:
             self.controls.append(control)
         row = ttk.Frame(build)
         row.pack(fill='x')
-        for label, action in [('Собрать новый пакет', 'build'), ('Проверить', 'verify'),
-                              ('Ресурсы игры', 'freshness'), ('Словари', 'dictionaries')]:
-            self.button(row, label, lambda a=action: self.start(a))
+        self.button(row, 'Собрать и проверить', lambda: self.start('build'), style='Primary.TButton')
+        self.button(row, 'Проверить пакет', lambda: self.start('verify'))
         self.button(row, 'Открыть папку', self.open_package)
         ttk.Label(build, textvariable=self.quality_state, wraplength=800).pack(anchor='w', pady=(8, 0))
 
+        checks = ttk.LabelFrame(diagnostics_tab, text='Актуальность и качество', padding=10)
+        checks.pack(fill='x', pady=(0, 12))
+        ttk.Label(checks, textvariable=self.quality_state, wraplength=640).pack(anchor='w', pady=(0, 8))
+        row = ttk.Frame(checks)
+        row.pack(fill='x')
+        self.button(row, 'Ресурсы игры', lambda: self.start('freshness'))
+        self.button(row, 'Словари', lambda: self.start('dictionaries'))
+        self.button(row, 'Открыть отчёт / папку', self.open_package)
         test = ttk.LabelFrame(diagnostics_tab, text='Тестовая установка (вне игры)', padding=10)
         test.pack(fill='x', pady=(0, 8))
         ttk.Label(test, text=str(Path.home()/'MidwayInstallTest'), wraplength=660).pack(anchor='w')
@@ -130,23 +138,31 @@ class Manager:
         self.controls.append(check)
         row = ttk.Frame(game)
         row.pack(fill='x')
-        for label, action in [('Установить в игру', 'game_install'), ('Удалить из игры', 'game_remove'),
-                              ('Статус игры', 'game_status')]:
-            self.button(row, label, lambda a=action: self.start(a))
+        self.button(row, 'Установить в игру', lambda: self.start('game_install'), style='Primary.TButton')
+        self.button(row, 'Удалить из игры', lambda: self.start('game_remove'), style='Danger.TButton')
+        self.button(row, 'Проверить установку', lambda: self.start('game_status'))
         ttk.Label(game, text='Для обновления соберите новый пакет, удалите старый через менеджер и установите новый.',
                   wraplength=800).pack(anchor='w', pady=(4, 0))
 
-        ttk.Label(panel, textvariable=self.state).pack(anchor='w', pady=(4, 3))
-        self.progress = ttk.Progressbar(panel, mode='determinate', maximum=100)
-        self.progress.pack(fill='x', pady=(0, 6))
-        log_frame = ttk.LabelFrame(journal_tab, text='Журнал операций', padding=6)
+        log_frame = ttk.LabelFrame(journal_tab, text='Журнал операций', padding=8)
         log_frame.pack(fill='both', expand=True)
-        self.log = tk.Text(log_frame, height=6, wrap='word', state='disabled', font=('Consolas', 10), background=surface, foreground=fg, insertbackground=fg, relief='flat')
-        bar = ttk.Scrollbar(log_frame, command=self.log.yview)
+        toolbar = ttk.Frame(log_frame)
+        toolbar.pack(fill='x', pady=(0, 6))
+        self.button(toolbar, 'Копировать журнал', self.copy_log)
+        self.button(toolbar, 'Очистить журнал', self.clear_log)
+        log_body = ttk.Frame(log_frame)
+        log_body.pack(fill='both', expand=True)
+        self.log = tk.Text(log_body, height=6, wrap='word', state='disabled', font=('Consolas', 10), background=surface, foreground=fg, insertbackground=fg, relief='flat')
+        bar = ttk.Scrollbar(log_body, command=self.log.yview)
         self.log.configure(yscrollcommand=bar.set)
         bar.pack(side='right', fill='y')
         self.log.pack(side='left', fill='both', expand=True)
-        self.write('Выберите ранее собранный пакет или нажмите «Собрать новый пакет».')
+        self.last_log = tk.StringVar(value='—')
+        preview = ttk.LabelFrame(panel, text='Последняя запись журнала', padding=8)
+        preview.pack(fill='x', pady=(6, 0))
+        ttk.Label(preview, textvariable=self.last_log, wraplength=960).pack(side='left', fill='x', expand=True)
+        ttk.Button(preview, text='Открыть журнал', command=lambda: tabs.select(journal_tab)).pack(side='right')
+        self.write('Выберите пакет или нажмите «Собрать и проверить».')
         self.folder.trace_add('write', self.reset_metrics)
         self.folder.trace_add('write', self.reset_game_state)
         self.archive.trace_add('write', self.reset_game_state)
@@ -170,8 +186,8 @@ class Manager:
         self.quality_state.set('Пересоберите пакет для проверки качества.' if count is None else
                                f'Английские строки: {count} (включая намеренные названия). Подробности: report.json.')
 
-    def button(self, parent, label, callback):
-        widget = ttk.Button(parent, text=label, command=callback)
+    def button(self, parent, label, callback, style='TButton'):
+        widget = ttk.Button(parent, text=label, command=callback, style=style)
         widget.pack(side='left', padx=(0, 6))
         self.controls.append(widget)
 
@@ -212,9 +228,22 @@ class Manager:
         except (OSError, ValueError) as error:
             messagebox.showerror('Ошибка', str(error), parent=self.root)
 
-    def write(self, text):
+    def copy_log(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.log.get('1.0', 'end-1c'))
+
+    def clear_log(self):
         self.log.configure(state='normal')
-        self.log.insert('end', text + '\n\n')
+        self.log.delete('1.0', 'end')
+        self.log.configure(state='disabled')
+        self.last_log.set('Журнал очищен')
+
+    def write(self, text):
+        stamp = datetime.now().strftime('%H:%M:%S')
+        preview = text.splitlines()[0] if text else '—'
+        self.last_log.set(f'[{stamp}] {preview[:140]}')
+        self.log.configure(state='normal')
+        self.log.insert('end', f'[{stamp}] ' + text + '\n\n')
         self.log.see('end')
         self.log.configure(state='disabled')
 
@@ -262,7 +291,7 @@ class Manager:
         else:
             self.busy = False
             self.progress.stop()
-            self.progress.configure(mode='determinate', value=0)
+            self.progress.configure(mode='determinate', value=0 if error is not None else 100)
             for widget in self.controls:
                 widget.configure(state='normal')
             if error is not None:
