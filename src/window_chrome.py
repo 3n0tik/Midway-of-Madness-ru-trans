@@ -7,6 +7,20 @@ import tkinter as tk
 BG = '#22142e'
 GOLD = '#c99b56'
 LIGHT = '#f2d89d'
+GWL_STYLE = -16
+GWL_EXSTYLE = -20
+WS_CAPTION = 0x00C00000
+WS_SYSMENU = 0x00080000
+WS_MINIMIZEBOX = 0x00020000
+WS_MAXIMIZEBOX = 0x00010000
+WS_THICKFRAME = 0x00040000
+WS_EX_APPWINDOW = 0x00040000
+WS_EX_TOOLWINDOW = 0x00000080
+FRAME_CHANGED = 0x0037  # NOMOVE | NOSIZE | NOZORDER | NOACTIVATE | FRAMECHANGED
+
+def chrome_styles(style, exstyle):
+    return ((style & ~WS_CAPTION) | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME,
+            (exstyle | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW)
 
 class MonitorInfo(ctypes.Structure):
     _fields_ = [('cbSize', wintypes.DWORD), ('rcMonitor', wintypes.RECT),
@@ -20,7 +34,7 @@ class WindowChrome:
         self.restore_rect = None
         self.drag = None
         self.resize = None
-        self.reapply = False
+        self.original_styles = None
         self.bar = tk.Frame(root, bg=BG, highlightbackground=GOLD, highlightthickness=1)
         self.bar.pack(fill='x', side='top')
         art = getattr(root, '_carnival_art', {})
@@ -79,20 +93,34 @@ class WindowChrome:
     def hwnd(self):
         return self.user32().GetAncestor(self.root.winfo_id(), 2)
 
+    def apply_styles(self, style, exstyle):
+        api, hwnd = self.user32(), self.hwnd()
+        if not hwnd:
+            raise OSError('Missing window handle')
+        api.SetWindowLongW(hwnd, GWL_STYLE, style)
+        api.SetWindowLongW(hwnd, GWL_EXSTYLE, exstyle)
+        # Compare unsigned style bits: Win32 LONG is signed.
+        if (api.GetWindowLongW(hwnd, GWL_STYLE) & 0xffffffff) != (style & 0xffffffff):
+            raise OSError('Could not set window style')
+        if (api.GetWindowLongW(hwnd, GWL_EXSTYLE) & 0xffffffff) != (exstyle & 0xffffffff):
+            raise OSError('Could not set extended window style')
+        if not api.SetWindowPos(hwnd, None, 0, 0, 0, 0, FRAME_CHANGED):
+            raise OSError('Could not refresh window frame')
+
     def enable(self):
         if self.active or self.root.state() != 'normal':
             return
         try:
             self.root.update_idletasks()
-            self.root.overrideredirect(True)
-            self.root.update_idletasks()
+            # Keep Tk's ordinary top-level window and HWND. Do not use
+            # overrideredirect: it creates a popup-like window that can be
+            # excluded from the shell's taskbar and Alt+Tab.
             api, hwnd = self.user32(), self.hwnd()
             if not hwnd:
                 raise OSError('Missing window handle')
-            # Keep the borderless top-level visible to the taskbar and Alt+Tab.
-            exstyle = api.GetWindowLongW(hwnd, -20)
-            api.SetWindowLongW(hwnd, -20, (exstyle | 0x40000) & ~0x80)
-            api.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x37)
+            self.original_styles = (api.GetWindowLongW(hwnd, GWL_STYLE),
+                                    api.GetWindowLongW(hwnd, GWL_EXSTYLE))
+            self.apply_styles(*chrome_styles(*self.original_styles))
             self.active = True
             self.grip.place(relx=1, rely=1, anchor='se')
             self.root.event_generate('<<ChromeChanged>>', when='tail')
@@ -101,11 +129,25 @@ class WindowChrome:
 
     def native(self):
         self.active = False
-        self.reapply = False
         self.maximized = False
         self.grip.place_forget()
         self.bar.pack_forget()
-        self.root.overrideredirect(False)
+        original, self.original_styles = self.original_styles, None
+        if original is not None:
+            try:
+                # Preserve dynamic visibility/minimized/maximized bits.
+                api, hwnd = self.user32(), self.hwnd()
+                current = api.GetWindowLongW(hwnd, GWL_STYLE)
+                mask = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME
+                restored = (current & ~mask) | (original[0] & mask)
+                exstyle = api.GetWindowLongW(hwnd, GWL_EXSTYLE)
+                exmask = WS_EX_APPWINDOW | WS_EX_TOOLWINDOW
+                self.apply_styles(restored, (exstyle & ~exmask) | (original[1] & exmask))
+            except (OSError, AttributeError, tk.TclError):
+                # Native Tk reconfiguration is a last-resort recovery.
+                self.root.overrideredirect(False)
+                self.root.resizable(False, False)
+                self.root.resizable(True, True)
         self.root.event_generate('<<ChromeChanged>>', when='tail')
 
     def toggle_native(self, event=None):
@@ -133,24 +175,29 @@ class WindowChrome:
             raise OSError('Cannot move window')
 
     def minimize(self):
-        if not self.active:
-            self.root.iconify()
-            return
+        # The window is managed by Windows, so normal Tk minimization works.
         try:
-            if self.maximized:
-                self.toggle_maximize()
-            self.active = False
-            self.reapply = True
-            self.grip.place_forget()
-            self.root.overrideredirect(False)
             self.root.iconify()
-        except (OSError, tk.TclError):
+        except tk.TclError:
             self.native()
 
     def on_map(self, event):
-        if event.widget is self.root and self.reapply and self.root.state() == 'normal':
-            self.reapply = False
-            self.root.after_idle(self.enable)
+        if event.widget is self.root and self.active:
+            self.root.after_idle(self.ensure_styles)
+
+    def ensure_styles(self):
+        if not self.active or self.root.state() == 'iconic':
+            return
+        try:
+            api, hwnd = self.user32(), self.hwnd()
+            current = (api.GetWindowLongW(hwnd, GWL_STYLE),
+                       api.GetWindowLongW(hwnd, GWL_EXSTYLE))
+            desired = chrome_styles(*current)
+            if tuple(v & 0xffffffff for v in current) != tuple(v & 0xffffffff for v in desired):
+                self.apply_styles(*desired)
+            self.root.event_generate('<<ChromeChanged>>', when='tail')
+        except (OSError, AttributeError, tk.TclError):
+            self.native()
 
     def toggle_maximize(self):
         if not self.active:

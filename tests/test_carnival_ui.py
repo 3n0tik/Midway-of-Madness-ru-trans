@@ -2,6 +2,7 @@ import unittest
 import tkinter as tk
 from scripts.gui import Manager
 from src.window_layout import initial_geometry, layout_mode, work_area
+from src.window_chrome import GWL_STYLE, GWL_EXSTYLE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_SYSMENU
 from unittest.mock import patch
 import sys
 
@@ -77,9 +78,18 @@ class CarnivalUiTests(unittest.TestCase):
         root.update()
         self.assertIsNotNone(manager.chrome)
         self.assertTrue(manager.chrome.active)
-        self.assertTrue(root.overrideredirect())
+        self.assertFalse(root.overrideredirect())
+        chrome = manager.chrome
+        api, hwnd = chrome.user32(), chrome.hwnd()
+        style = api.GetWindowLongW(hwnd, GWL_STYLE)
+        exstyle = api.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        self.assertFalse(style & WS_CAPTION)
+        self.assertTrue(style & WS_SYSMENU)
+        self.assertTrue(exstyle & WS_EX_APPWINDOW)
+        self.assertFalse(exstyle & WS_EX_TOOLWINDOW)
         manager.chrome.toggle_native()
         self.assertFalse(root.overrideredirect())
+        self.assertEqual(api.GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION, WS_CAPTION)
 
     def test_available_size_shows_build_and_install(self):
         try:
