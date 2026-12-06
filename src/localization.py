@@ -4,7 +4,7 @@ import re
 from .keyvalues import quoted
 
 # Preserve case and multiplicity of parameters, tags and wire line breaks.
-TOKEN = re.compile(r'%[A-Za-z_][A-Za-z_0-9]*%{1,3}|\{[sd]:[^{}]+\}|<[^<>]+>|\\n')
+TOKEN = re.compile(r'%[A-Za-z_][A-Za-z_0-9]*%{1,3}|\{[sdt]:[^{}]+\}|<[^<>]+>|\\n|[%+\-]*\$[A-Za-z_]\w*|%s[0-9]+')
 TAG = re.compile(r'<[^<>]+>')
 
 def compatible(source, candidate):

@@ -5,9 +5,11 @@ import collections
 import json
 import re
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TOKEN = re.compile(r'%[A-Za-z_][A-Za-z_0-9]*%{1,3}|\{[sd]:[^{}]+\}|<[^<>]+>|\\n')
+sys.path.insert(0, str(ROOT))
+from src.localization import TOKEN, compatible
 SCOPE = re.compile(r'relic_|affix_|augment|souvenir|socket', re.I)
 
 def unique(pairs):
@@ -61,9 +63,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--english', type=Path, default=ROOT/'localization/english.json')
     parser.add_argument('--russian', type=Path, default=ROOT/'localization/translations.json')
-    parser.add_argument('--scope', choices=['all','event-items'], default='all')
+    parser.add_argument('--scope', choices=['all','event-items','subtitles'], default='all')
+    parser.add_argument('--subtitles', type=Path, default=ROOT/'localization/subtitles.json')
     args = parser.parse_args()
-    checked, errors, warnings = validate(load(args.english), load(args.russian), args.scope == 'event-items')
+    if args.scope == 'subtitles':
+        dictionary = load(args.subtitles)
+        if set(dictionary) != {'english', 'russian'}:
+            parser.exit(1, 'Expected english and russian subtitle sections\n')
+        en, ru = dictionary['english'], dictionary['russian']
+        checked, errors, warnings = validate({'subtitles': en}, {'subtitles': ru})
+        for key, source in en.items():
+            if key in ru and ru[key].strip() and not compatible(source, ru[key]):
+                errors.append(f'INCOMPATIBLE subtitles/{key}')
+    else:
+        checked, errors, warnings = validate(load(args.english), load(args.russian), args.scope == 'event-items')
     for line in errors + warnings:
         print(line)
     print(f'Checked: {checked}; errors: {len(errors)}; warnings: {len(warnings)}')

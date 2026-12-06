@@ -2206,7 +2206,7 @@
     "DarkCarnival_EliteTitle_Bulwark": "Оплот",
     "DarkCarnival_EliteTitle_Swarm": "Рой",
     "DOTA_EventPlayButtonLabel_DarkCarnivalGameMode": "Играть",
-    "DOTA_ExperimentalEvent_TimeRemaining": "Матчмейкинг закрывается через: {t:r:experimental_event_remaining_time}",
+    "DOTA_ExperimentalEvent_TimeRemaining": "Поиск матча закроется через: {t:r:e:experimental_event_end_time}",
     "DOTA_DarkCarnivalGameMode_ShowTutorial": "Показать обучение",
     "DarkCarnival_AutoRevive_Title": "Кончились жизни",
     "DarkCarnival_InventoryAugmentViewer_Title": "Инвентарь",

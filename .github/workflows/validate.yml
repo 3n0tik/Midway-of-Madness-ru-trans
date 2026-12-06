@@ -26,3 +26,6 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Validate all localization keys
         run: python scripts/validate.py
+
+      - name: Validate subtitles
+        run: python scripts/validate.py --scope subtitles
