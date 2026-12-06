@@ -1,0 +1,97 @@
+"""Build a static helper from the existing event localization snapshot."""
+import argparse
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.localization import compatible
+
+PREFIX = 'dota_tooltip_ability_'
+VARIABLE = re.compile(r'%[a-zA-Z_][\w]*%|\{[sdt]:[^{}]+\}|\$[A-Za-z_]\w*')
+
+def plain(value):
+    value = re.sub(r'<br\s*/?>', '\n', value, flags=re.I)
+    return html.unescape(re.sub(r'<[^<>]+>', '', value)).strip()
+
+def category(key):
+    if not key.startswith(PREFIX):
+        return None
+    name = key[len(PREFIX):]
+    if name.startswith('item_dark_carnival_relic_'):
+        return 'souvenir'
+    if name.startswith('item_dark_carnival_affix_'):
+        return 'augment'
+    if name.startswith(('item_dc_', 'item_dark_carnival_')):
+        return 'item'
+    # Exclude event mechanics, non-hero-specific abilities and special bonuses.
+    if name.startswith(('item_', 'dark_carnival_', 'special_bonus_')):
+        return None
+    return 'ability'
+
+def index(values):
+    result = {}
+    for key, value in values.items():
+        low = key.lower()
+        if low in result and result[low] != value:
+            raise ValueError(f'Conflicting case variants: {key}')
+        if not isinstance(value, str):
+            raise ValueError(f'Non-text localization: {key}')
+        result[low] = value
+    return result
+
+def catalog(english, russian):
+    en, ru = index(english), index(russian)
+    entries = []
+    for key in sorted(en):
+        if not key.endswith('_description'):
+            continue
+        base = key[:-len('_description')]
+        kind = category(base)
+        if kind is None or not en.get(base, '').strip() or not en[key].strip():
+            continue
+        def choose(k):
+            candidate = ru.get(k, '')
+            return candidate if candidate.strip() and compatible(en[k], candidate) else en[k]
+        name, desc = choose(base), choose(key)
+        entries.append({'id': base, 'category': kind, 'name': plain(name),
+                        'english': plain(en[base]), 'description': plain(desc),
+                        'unresolved': bool(VARIABLE.search(desc)),
+                        'englishFallback': name == en[base] or desc == en[key]})
+    return entries
+
+def load(path):
+    return json.loads(path.read_text(encoding='utf-8'))['dark_carnival_game_mode']
+
+def build(out):
+    out = out.resolve()
+    if out.exists():
+        raise ValueError(f'Output already exists: {out}')
+    if out == ROOT or ROOT.is_relative_to(out):
+        raise ValueError('Output must not contain repository')
+    entries = catalog(load(ROOT/'localization/english.json'), load(ROOT/'localization/translations.json'))
+    counts = {kind: sum(e['category'] == kind for e in entries)
+              for kind in ('souvenir', 'augment', 'item', 'ability')}
+    if not all(counts.values()):
+        raise ValueError(f'Missing expected catalog category: {counts}')
+    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    out.mkdir(parents=True)
+    for name in ('index.html', 'style.css', 'model.js', 'app.js'):
+        shutil.copyfile(ROOT/'web'/name, out/name)
+    (out/'assets').mkdir()
+    for name in ('icon.png', 'mascot.png', 'banner.png'):
+        shutil.copyfile(ROOT/'MidwayTheme'/name, out/'assets'/name)
+    payload = {'schema': 1, 'revision': revision, 'entries': entries}
+    (out/'catalog.js').write_text('globalThis.MIDWAY_CATALOG = '+json.dumps(payload, ensure_ascii=False)+';\n', encoding='utf-8')
+    (out/'.nojekyll').touch()
+    print(json.dumps(counts, ensure_ascii=False))
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out', type=Path, required=True)
+    build(parser.parse_args().out)
