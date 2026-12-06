@@ -28,7 +28,7 @@ const targets=[3,5,5,4,3];
 const byId=new Map(roster.map(h=>[h.id,h]));
 function coverage(ids){return roles.map((_,i)=>ids.reduce((sum,id)=>sum+(byId.get(id)?.values[i]||0),0));}
 function recommend(team,available,profile='balanced'){
- if(!Array.isArray(team)||team.length!==3||new Set(team).size!==3||team.some(id=>!byId.has(id)))return [];
+ if(!Array.isArray(team)||team.length>3||new Set(team).size!==team.length||team.some(id=>!byId.has(id)))return [];
  const weights=profiles[profile]||profiles.balanced,base=coverage(team),allowed=new Set(available);
  return roster.filter(h=>allowed.has(h.id)&&!team.includes(h.id)).map(hero=>{
  const contribution=hero.values.map((v,i)=>Math.min(v,Math.max(0,targets[i]-base[i]))*weights[i]);
@@ -38,4 +38,11 @@ function recommend(team,available,profile='balanced'){
  return {hero,score,reasons,coverage:coverage([...team,hero.id])};
  }).sort((a,b)=>b.score-a.score||a.hero.name.localeCompare(b.hero.name));
 }
-const api={roster,roles,profiles,targets,coverage,recommend};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MidwayPick=api;})(globalThis);
+// The count is explicit: unfilled slots must not silently become an earlier pick.
+function stage(count,slots){
+ if(!Number.isInteger(count)||count<0||count>3||!Array.isArray(slots))return {ready:false,team:[],label:'Подбор героя',remaining:4};
+ const team=slots.slice(0,count).filter(Boolean);
+ const ready=team.length===count&&new Set(team).size===count&&team.every(id=>byId.has(id));
+ return {ready,team,label:['Первый пик','Второй пик','Третий пик','Ласт пик'][count],remaining:4-count};
+}
+const api={roster,roles,profiles,targets,coverage,recommend,stage};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MidwayPick=api;})(globalThis);
