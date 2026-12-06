@@ -117,7 +117,12 @@ class Manager:
         row.pack(fill='x')
         self.button(row, 'Ресурсы игры', lambda: self.start('freshness'))
         self.button(row, 'Словари', lambda: self.start('dictionaries'))
-        self.button(row, 'Открыть отчёт / папку', self.open_package)
+        self.button(row, 'Открыть папку пакета', self.open_package)
+        audit_row = ttk.Frame(checks)
+        audit_row.pack(fill='x', pady=(8, 0))
+        self.button(audit_row, 'Глубокая проверка установки', lambda: self.start('game_audit'), style='Primary.TButton')
+        self.audit_report = None
+        self.button(audit_row, 'Открыть отчёт проверки', self.open_audit_report)
         test = ttk.LabelFrame(diagnostics_tab, text='Тестовая установка (вне игры)', padding=10)
         test.pack(fill='x', pady=(0, 8))
         ttk.Label(test, text=str(Path.home()/'MidwayInstallTest'), wraplength=660).pack(anchor='w')
@@ -211,6 +216,21 @@ class Manager:
         path = filedialog.askdirectory(parent=self.root, title='Папка собранного пакета', mustexist=True)
         if path:
             self.folder.set(path)
+
+    def open_audit_report(self):
+        if not self.audit_report:
+            messagebox.showinfo('Проверка', 'Сначала выполните глубокую проверку.', parent=self.root)
+            return
+        try:
+            path = Path(self.audit_report)
+            if os.name == 'nt':
+                os.startfile(str(path))
+            elif sys.platform == 'darwin':
+                subprocess.Popen(['open', str(path)])
+            else:
+                subprocess.Popen(['xdg-open', str(path)])
+        except OSError as error:
+            messagebox.showerror('Ошибка', str(error), parent=self.root)
 
     def open_package(self):
         try:
@@ -333,6 +353,13 @@ class Manager:
                             return
                         except OSError as exc:
                             self.write(str(exc))
+                elif action == 'game_audit':
+                    self.audit_report = result['report']
+                    self.state.set('Архивы проверены' if result['disk_verified'] else 'Обнаружены расхождения или нет установки')
+                    detail = f"Совпало ключей: {result['matching_keys']} / {result['expected_keys']}. Английские строки: {result['latin_only_count']}."
+                    self.game_state.set(self.state.get() + ' · ' + detail)
+                    messagebox.showinfo('Аудит установки', self.state.get() + '\n' + detail +
+                                        '\nЗагрузка клиентом не проверена.\nОтчёт: ' + result['report'], parent=self.root)
                 elif action.startswith('game_'):
                     self.state.set({'installed':'Пакет размещён в игре (загрузка не проверена)',
                                     'not_installed':'Наш пакет отсутствует', 'removed':'Наш пакет удалён',

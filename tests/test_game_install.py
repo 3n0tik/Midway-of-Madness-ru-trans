@@ -8,6 +8,8 @@ from scripts.build import SECTION, NAMES
 from scripts.package import package, INDEX, CHUNK
 from src.keyvalues import render
 from src.game_install import deploy_game, game_status, MARKER
+from src.install_audit import audit_install, compare_entries
+import json
 
 class GameInstallationTests(unittest.TestCase):
     def setUp(self):
@@ -44,6 +46,29 @@ class GameInstallationTests(unittest.TestCase):
         self.assertEqual(self.act('remove', dry_run=False, confirmed=True)['state'], 'removed')
         self.assertEqual((self.target/'pak01_dir.vpk').read_bytes(), b'foreign original')
         self.assertEqual(self.archive.read_bytes(), b'original')
+
+    def test_deep_audit(self):
+        self.act('install', dry_run=False, confirmed=True)
+        home = self.pkg.parent
+        report = audit_install(self.archive, self.pkg, home)
+        self.assertTrue(report['disk_verified'])
+        self.assertEqual(report['matching_keys'], 1)
+        self.assertEqual(report['expected_keys'], 1)
+        self.assertEqual(report['runtime_loading'], 'not_verified')
+        self.assertTrue(Path(report['report']).is_file())
+        (self.target/CHUNK).write_bytes(b'changed')
+        report = audit_install(self.archive, self.pkg, home)
+        self.assertFalse(report['disk_verified'])
+        self.assertEqual(report['ownership_state'], 'modified')
+        self.assertEqual((self.target/CHUNK).read_bytes(), b'changed')
+
+    def test_compare_keys(self):
+        result = compare_entries({'a':'Привет', 'b':'Мир'}, {'a':'Hello', 'c':'Extra'}, {'a':'Hello'}, {})
+        self.assertEqual(result['missing_keys'], ['b'])
+        self.assertEqual(result['unexpected_keys'], ['c'])
+        self.assertEqual(result['matching_keys'], 0)
+        self.assertEqual(result['same_as_current_english'], ['a'])
+        self.assertEqual(len(result['latin_only']), 2)
 
     def test_refuse_foreign_files(self):
         (self.target/INDEX).write_bytes(b'foreign')

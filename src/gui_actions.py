@@ -9,6 +9,7 @@ from src.steam_locator import locate_archive
 from src.release_check import check_releases
 from src.exe_update import download_update
 from src.game_install import deploy_game, game_status
+from src.install_audit import audit_install
 from src.sandbox_install import deploy, status as deployment_status
 
 def selected_archive(value=''):
@@ -44,6 +45,8 @@ def run_action(action, *, archive='', folder='', subtitles=True, dota_keys=True,
         return check_releases()
     if action == 'download_update':
         return download_update(home, expected_tag=expected_tag)
+    if action == 'game_audit':
+        return audit_install(selected_archive(archive), selected_package(folder), home)
     if action == 'game_status':
         return game_status(selected_archive(archive), selected_package(folder) if folder.strip() else None)
     if action in ('game_install', 'game_remove'):
