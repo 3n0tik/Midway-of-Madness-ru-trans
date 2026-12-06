@@ -1,0 +1,66 @@
+name: Prepare release draft
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Successful CI run ID for the current main commit'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: release-draft
+  cancel-in-progress: false
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify CI and download artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success" and .path == ".github/workflows/validate.yml"' run.json
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name MidwayRU-windows-x64 --dir release-assets
+          python - <<'PY'
+          import hashlib, os, pathlib, re
+          from src.version import VERSION
+          p = pathlib.Path('release-assets')
+          expected = {'MidwayRU.exe', 'SHA256SUMS.txt', 'BUILD.txt'}
+          assert {f.name for f in p.iterdir()} == expected
+          assert all(f.is_file() and not f.is_symlink() for f in p.iterdir())
+          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', VERSION)
+          info = (p/'BUILD.txt').read_text(encoding='ascii').splitlines()
+          assert f'Commit: {os.environ["GITHUB_SHA"]}' in info
+          assert f'Version: {VERSION}' in info
+          assert 'Theme: embedded' in info
+          exe = p/'MidwayRU.exe'
+          assert exe.stat().st_size <= 64 * 1024 * 1024
+          with exe.open('rb') as f:
+              assert f.read(2) == b'MZ'
+          sha = hashlib.sha256(exe.read_bytes()).hexdigest()
+          assert (p/'SHA256SUMS.txt').read_text(encoding='ascii').strip() == f'{sha}  MidwayRU.exe'
+          PY
+      - name: Create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'from src.version import VERSION; print(VERSION)')"
+          tag="v$version"
+          gh release create "$tag" release-assets/MidwayRU.exe release-assets/SHA256SUMS.txt release-assets/BUILD.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "Midway RU $tag — Dark Carnival Edition" --notes-file docs/release-notes.md
