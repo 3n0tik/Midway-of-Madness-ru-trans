@@ -45,12 +45,20 @@ jobs:
         run: |
           $buildArgs = @('--noconfirm','--clean','--onefile','--windowed','--name','MidwayRU','--paths','.','--add-data','localization:localization')
           if (-not (Test-Path 'MidwayTheme')) { throw "Required artwork missing" }
-          python scripts/build_icon.py --output build/MidwayRU.ico
+          python scripts/build_icon.py --output build-assets/MidwayRU.ico
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $buildArgs += @('--add-data','MidwayTheme:MidwayTheme','--icon','build/MidwayRU.ico')
+          $buildArgs += @('--add-data','MidwayTheme:MidwayTheme','--icon','build-assets/MidwayRU.ico')
           Write-Host "Embedding illustrated theme into EXE"
           python -m PyInstaller @buildArgs scripts/gui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify executable PE icon
+        run: python scripts/verify_exe_icon.py dist/MidwayRU.exe build-assets/MidwayRU.ico
+      - name: Smoke test frozen user interface
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/MidwayRU.exe").Path
+          $process = Start-Process -FilePath $exe -ArgumentList "--ui-self-test" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Frozen UI self-test failed: $($process.ExitCode)" }
       - name: Smoke test frozen package
         shell: pwsh
         run: |

@@ -23,64 +23,63 @@ from src.window_chrome import WindowChrome
 from src.window_layout import work_area, initial_geometry, layout_mode
 
 class ScrollPane(ttk.Frame):
-    """Keep long forms accessible at small window sizes and high display scaling."""
+    """Scroll ordinary child widgets inside a clipped viewport, not a Canvas."""
     def __init__(self, parent):
         super().__init__(parent)
-        self.canvas = tk.Canvas(self, background=carnival.BG, highlightthickness=0,
-                                width=1, height=1, takefocus=0)
-        self.bar = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        self.viewport = tk.Frame(self, background=carnival.BG, width=1, height=1)
+        self.bar = ttk.Scrollbar(self, orient='vertical', command=self.scroll)
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(0, weight=1)
-        # Keep a narrow fixed gutter so visibility changes do not reflow the form.
         self.columnconfigure(1, minsize=self.bar.winfo_reqwidth())
-        self.canvas.grid(row=0, column=0, sticky='nsew')
-        self.bar.grid(row=0, column=1, sticky='ns')
-        self.canvas.configure(yscrollcommand=self.bar.set)
-        self.content = ttk.Frame(self.canvas, padding=(2, 2, 6, 2))
-        self.window = self.canvas.create_window(0, 0, anchor='nw', window=self.content)
-        self.content.bind('<Configure>', self._sync)
-        self.canvas.bind('<Configure>', self._resize)
-        self.canvas.bind('<Map>', self.schedule_refresh, add='+')
+        self.rowconfigure(0, weight=1)
+        self.viewport.grid(row=0, column=0, sticky='nsew')
+        self.content = ttk.Frame(self.viewport, padding=(2, 2, 6, 2))
+        self.content.place(x=0, y=0, relwidth=1)
+        self.offset = 0
         self._refresh_job = None
-        self.canvas.bind('<MouseWheel>', self._wheel)
+        self.viewport.bind('<Configure>', self.schedule_refresh, add='+')
+        self.viewport.bind('<Map>', self.schedule_refresh, add='+')
+        self.content.bind('<Configure>', self.schedule_refresh, add='+')
+        self.viewport.bind('<MouseWheel>', self._wheel)
         self.content.bind('<MouseWheel>', self._wheel)
 
     def schedule_refresh(self, event=None):
-        if self._refresh_job is not None:
-            self.after_cancel(self._refresh_job)
-        self._refresh_job = self.after_idle(self.refresh_visible)
+        if self._refresh_job is None:
+            self._refresh_job = self.after_idle(self.refresh_visible)
 
     def refresh_visible(self):
         self._refresh_job = None
-        if not self.canvas.winfo_ismapped() or self.canvas.winfo_width() <= 1:
+        if not self.viewport.winfo_ismapped():
             return
-        # A Windows chrome transition can leave an embedded canvas window
-        # unmapped even though its notebook page is selected. Reattach it
-        # after the native geometry negotiation, keeping the scroll position.
-        fraction = self.canvas.yview()[0]
-        self.canvas.itemconfigure(self.window, window='')
-        self.canvas.itemconfigure(self.window, window=self.content,
-                                  width=self.canvas.winfo_width(), state='normal')
-        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
-        self.canvas.yview_moveto(fraction)
-        self.after_idle(self._sync)
-
-    def _sync(self, event=None):
-        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
-        if self.content.winfo_height() <= self.canvas.winfo_height():
-            self.bar.grid_remove()
-            self.canvas.yview_moveto(0)
+        height = max(1, self.viewport.winfo_height())
+        total = max(1, self.content.winfo_reqheight())
+        self.offset = max(0, min(self.offset, total-height))
+        # Ordinary child frames are clipped by their real parent window.
+        # No Canvas window item or detach/reattach operation is involved.
+        self.content.place_configure(y=-self.offset)
+        if total > height:
+            self.bar.grid(row=0, column=1, sticky='ns')
+            self.bar.set(self.offset/total, min(1, (self.offset+height)/total))
         else:
-            self.bar.grid()
+            self.bar.grid_remove()
+            self.bar.set(0, 1)
 
-    def _resize(self, event):
-        self.canvas.itemconfigure(self.window, width=event.width)
-        self._sync()
+    def scroll(self, *args):
+        total = max(1, self.content.winfo_reqheight())
+        height = max(1, self.viewport.winfo_height())
+        if args[0] == 'moveto':
+            self.offset = round(float(args[1])*total)
+        elif args[0] == 'scroll':
+            step = 32 if args[2] == 'units' else max(32, height-32)
+            self.offset += int(args[1])*step
+        self.refresh_visible()
+
+    def scroll_to(self, fraction):
+        self.scroll('moveto', fraction)
 
     def _wheel(self, event):
         if event.delta:
-            self.canvas.yview_scroll(-max(1, abs(event.delta)//120) if event.delta > 0 else
-                                     max(1, abs(event.delta)//120), 'units')
+            count = max(1, abs(event.delta)//120)
+            self.scroll('scroll', -count if event.delta > 0 else count, 'units')
         return 'break'
 
     def bind_descendants(self, widget=None):
@@ -91,17 +90,48 @@ class ScrollPane(ttk.Frame):
             self.bind_descendants(child)
 
     def reveal_focus(self, event):
-        # Keyboard navigation must also reach controls outside the viewport.
-        if self.content.winfo_height() <= self.canvas.winfo_height():
-            return
         y = event.widget.winfo_rooty() - self.content.winfo_rooty()
         bottom = y + event.widget.winfo_height()
-        top = self.canvas.canvasy(0)
-        view_h = self.canvas.winfo_height()
-        if y < top:
-            self.canvas.yview_moveto(max(0, y-4) / self.content.winfo_height())
-        elif bottom > top + view_h:
-            self.canvas.yview_moveto(max(0, bottom-view_h+4) / self.content.winfo_height())
+        height = self.viewport.winfo_height()
+        if y < self.offset:
+            self.offset = y-4
+        elif bottom > self.offset+height:
+            self.offset = bottom-height+4
+        self.refresh_visible()
+
+
+class PageTabs(ttk.Frame):
+    """Themed navigation with regular frame pages, independent of ttk.Notebook."""
+    def __init__(self, parent):
+        super().__init__(parent)
+        nav = ttk.Frame(self)
+        nav.pack(fill='x', pady=(0, 4))
+        self.nav = nav
+        border = tk.Frame(self, bg=carnival.GOLD, padx=1, pady=1)
+        border.pack(fill='both', expand=True)
+        self.pages = ttk.Frame(border)
+        self.pages.pack(fill='both', expand=True)
+        self._buttons = {}
+        self._selected = None
+
+    def add(self, page, *, text):
+        button = ttk.Button(self.nav, text=text, command=lambda: self.select(page))
+        button.pack(side='left', padx=(0, 5))
+        self._buttons[page] = button
+
+    def select(self, page=None):
+        if page is None:
+            return str(self._selected) if self._selected is not None else ''
+        if page not in self._buttons:
+            raise ValueError('Unknown page')
+        if self._selected is not None and self._selected is not page:
+            self._selected.pack_forget()
+        self._selected = page
+        if not page.winfo_manager():
+            page.pack(fill='both', expand=True)
+        for candidate, button in self._buttons.items():
+            button.configure(style='Primary.TButton' if candidate is page else 'TButton')
+        self.event_generate('<<NotebookTabChanged>>', when='tail')
 
 
 class Manager:
@@ -173,11 +203,11 @@ class Manager:
             cell.grid(row=0, column=i, sticky='nsew', padx=(0, 7 if i < 3 else 0))
             self.metric_cells.append(cell)
             metrics.columnconfigure(i, weight=1, uniform='metric')
-        tabs = ttk.Notebook(content)
+        tabs = PageTabs(content)
         tabs.pack(fill='both', expand=True, pady=(0, 8))
-        main_tab = ttk.Frame(tabs, padding=7)
-        diagnostics_tab = ttk.Frame(tabs, padding=7)
-        journal_tab = ttk.Frame(tabs, padding=7)
+        main_tab = ttk.Frame(tabs.pages, padding=7)
+        diagnostics_tab = ttk.Frame(tabs.pages, padding=7)
+        journal_tab = ttk.Frame(tabs.pages, padding=7)
         tabs.add(main_tab, text='Русификатор')
         tabs.add(diagnostics_tab, text='Диагностика')
         tabs.add(journal_tab, text='Журнал')
@@ -193,7 +223,6 @@ class Manager:
             else:
                 game.pack_forget()
         tabs.bind('<<NotebookTabChanged>>', show_game_panel)
-        tabs.select(main_tab)
         action_row = ttk.Frame(game)
         action_row.pack(side='bottom', fill='x')
         self.button(action_row, 'Установить в игру', lambda: self.start('game_install'), style='Primary.TButton')
@@ -300,8 +329,9 @@ class Manager:
         root.after_idle(self.adapt_layout)
         root.bind('<<ChromeChanged>>', self.refresh_active_page, add='+')
         tabs.bind('<<NotebookTabChanged>>', self.refresh_active_page, add='+')
+        tabs.select(main_tab)
+        show_game_panel()
         root.after_idle(self.refresh_active_page)
-        root.after(100, self.refresh_active_page)
         root.after(100, self.poll)
 
     def refresh_active_page(self, event=None):
@@ -574,6 +604,31 @@ class Manager:
             return
         self.root.destroy()
 
+def ui_self_test():
+    """Exercise the actual frozen app, including the first visible main page."""
+    root = tk.Tk()
+    try:
+        manager = Manager(root, custom_chrome=True)
+        settled = tk.BooleanVar(root, False)
+        root.after(300, lambda: settled.set(True))
+        root.wait_variable(settled)
+        root.update_idletasks()
+        pane = manager.main_scroll
+        visible = (manager.tabs.select() == str(manager.main_tab)
+                   and pane.viewport.winfo_ismapped()
+                   and pane.content.winfo_ismapped()
+                   and manager.build_button.winfo_ismapped()
+                   and manager.install_button.winfo_ismapped()
+                   and pane.content.winfo_width() > 1
+                   and pane.content.winfo_height() > 1
+                   and pane.content.winfo_manager() == 'place')
+        if sys.platform == 'win32':
+            visible = visible and bool(manager.chrome and manager.chrome.active)
+        return 0 if visible else 1
+    finally:
+        root.destroy()
+
+
 def main():
     if sys.argv[1:] == ['--self-test']:
         return selftest()
@@ -587,6 +642,8 @@ def main():
             return 0 if set(art) == set(SIZES) else 1
         finally:
             root.destroy()
+    if sys.argv[1:] == ['--ui-self-test']:
+        return ui_self_test()
     root = tk.Tk()
     Manager(root, custom_chrome='--native-window' not in sys.argv[1:])
     root.mainloop()

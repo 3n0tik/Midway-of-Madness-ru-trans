@@ -117,7 +117,7 @@ class CarnivalUiTests(unittest.TestCase):
         self.assertEqual(bool(manager.side.winfo_manager()), not expected_mode[0])
         self.assertEqual(bool(manager.quality_hint.winfo_manager()), not expected_mode[1])
         button = manager.build_button
-        canvas = manager.main_scroll.canvas
+        canvas = manager.main_scroll.viewport
         self.assertTrue(button.winfo_ismapped())
         if expected_mode == (False, False):
             self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),
@@ -125,7 +125,7 @@ class CarnivalUiTests(unittest.TestCase):
                                  'Build action should fit without scrolling at the preferred size')
         else:
             # Compact desktops must allow reaching every action by scrolling.
-            canvas.yview_moveto(1)
+            manager.main_scroll.scroll_to(1)
             root.update()
             self.assertGreaterEqual(button.winfo_rooty(), canvas.winfo_rooty())
             self.assertLessEqual(button.winfo_rooty()+button.winfo_height(),
@@ -148,9 +148,30 @@ class CarnivalUiTests(unittest.TestCase):
         root.update_idletasks()
         self.assertEqual(manager.tabs.select(), str(manager.main_tab))
         pane = manager.main_scroll
-        self.assertTrue(pane.canvas.winfo_ismapped())
+        self.assertTrue(pane.viewport.winfo_ismapped())
         self.assertTrue(pane.content.winfo_ismapped())
         self.assertTrue(manager.build_button.winfo_ismapped())
         self.assertGreater(pane.content.winfo_width(), 1)
         self.assertGreater(pane.content.winfo_height(), 1)
-        self.assertEqual(pane.canvas.itemcget(pane.window, 'window'), str(pane.content))
+        self.assertEqual(pane.content.winfo_manager(), 'place')
+        self.assertIs(pane.content.master, pane.viewport)
+
+    def test_tab_navigation_uses_real_frame_pages(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'No desktop display: {error}')
+        self.addCleanup(root.destroy)
+        manager = Manager(root)
+        root.update()
+        tabs = manager.tabs
+        pages = list(tabs._buttons)
+        self.assertEqual(tabs.select(), str(manager.main_tab))
+        for page in (pages[1], pages[2], pages[0]):
+            tabs.select(page)
+            root.update()
+            self.assertTrue(page.winfo_ismapped())
+            self.assertEqual(tabs.select(), str(page))
+            self.assertTrue(all(not other.winfo_ismapped() for other in pages if other is not page))
+        self.assertTrue(manager.main_scroll.content.winfo_ismapped())
+        self.assertTrue(manager.build_button.winfo_ismapped())
