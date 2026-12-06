@@ -2,10 +2,10 @@
 const data=globalThis.MidwayGuides,m=globalThis.MidwayGuideModel,p=globalThis.MidwayPick,$=id=>document.getElementById(id);
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node;}
 const hero=$('guide-hero'),plan=$('guide-plan'),kind=$('offer-kind');
-for(const h of [...p.roster].sort((a,b)=>a.name.localeCompare(b.name)))hero.append(new Option(h.name,h.id));
+for(const h of globalThis.MidwayHeroGallery.allHeroes()){const option=new Option(h.name+(h.future?' — следующая глава':''),h.id);option.disabled=!!h.future;hero.append(option);}
 const owned=new Set(),offers=new Set();
 function current(){return data.find(g=>g.id===plan.value);}
-function setHero(id){if(!p.roster.some(h=>h.id===id))return;hero.value=id;plan.replaceChildren(...m.plans(data,id).map(g=>new Option(g.skill+(g.kind==='main'?' — основной':' — альтернатива'),g.id)));reset();}
+function setHero(id){if(!p.roster.some(h=>h.id===id))return;hero.value=id;globalThis.MidwayHeroGallery.render($('guide-hero-gallery'),setHero,id);plan.replaceChildren(...m.plans(data,id).map(g=>new Option(g.skill+(g.kind==='main'?' — основной':' — альтернатива'),g.id)));reset();}
 function reset(){owned.clear();offers.clear();render();}
 function mini(name,desc,kind='item'){const card=el('article',null,'card');const entry=globalThis.MIDWAY_CATALOG.entries.find(e=>e.english===name&&e.category===kind);card.append(globalThis.MidwayIcons.icon(kind,name,entry?.id),el('h3',name),el('p',desc,'muted'));return card;}
 function render(){const g=current();if(!g)return;

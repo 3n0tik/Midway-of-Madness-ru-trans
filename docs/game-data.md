@@ -33,3 +33,15 @@ python scripts/extract_game_data.py --out "$HOME\MidwayGameAssets" --configs --v
 ## Результат локального анализа
 
 Получены нормализованные пулы всех 29 героев (SHA-256 в web/game-pools.js), 176 сувениров, 22 реликвии. Исходный `items.txt` содержит общие рецепты Dota, включая списки с завершающей точкой с запятой; это не доказывает цену или рецепт предмета события. Для event-specific рецептов нужны дополнительные конфиги. Для уникальных иконок по-прежнему требуется конвертация VTEX из VPK.
+
+## 4. Портреты 29 героев (v0.8)
+
+Повторять экспорт уже готовых PNG не нужно. Новый флаг `--heroes-only` ищет только портреты 29 героев, включая будущих, по точным внутренним ключам Valve. Предпочитаются полноформатные портреты; неоднозначные совпадения отмечаются в отчёте. Пример PowerShell:
+
+~~~powershell
+python scripts/extract_game_data.py --out "$HOME\MidwayHeroAssets" --heroes-only --vrf "$HOME\Downloads\Source2CLI\Source2Viewer-CLI.exe"
+python scripts/build_web.py --out "$HOME\MidwayWebLocal" --assets "$HOME\MidwayGameAssets_v2\game-assets" --assets "$HOME\MidwayHeroAssets\game-assets"
+explorer.exe "$HOME\MidwayWebLocal\index.html"
+~~~
+
+Папки результата должны быть новыми. Сборка объединяет локальные PNG, не загружает их в GitHub; при конфликте разных файлов с одним ключом останавливается. Если портрет отсутствует, сайт использует существующий CDN и условный значок как запасной вариант. Нужна проверка локального отчёта, поскольку точные пути в текущем VPK ещё не подтверждены. Будущие герои серые, заблокированы для выбора и не входят в рекомендации.

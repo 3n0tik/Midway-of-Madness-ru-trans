@@ -43,3 +43,18 @@ class GameExtractionTests(unittest.TestCase):
         recipes, unresolved=explicit_recipes(raw,'sample.txt')
         self.assertEqual(unresolved,[])
         self.assertEqual(recipes[0]['alternatives'],[['item_a','item_b']])
+
+    def test_portrait_matching_prefers_full_and_handles_future_aliases(self):
+        from src.hero_assets import match_hero_portraits
+        paths = {p:{} for p in ['panorama/images/heroes/npc_dota_hero_axe_png.vtex_c',
+                                'panorama/images/heroes/icons/npc_dota_hero_axe_png.vtex_c',
+                                'panorama/images/heroes/npc_dota_hero_shredder_png.vtex_c',
+                                'panorama/images/heroes/npc_dota_hero_windrunner_png.vtex_c']}
+        matches = {m['id']:m for m in match_hero_portraits(paths)}
+        self.assertEqual(len(matches),29)
+        self.assertEqual(matches['axe']['candidates'],['panorama/images/heroes/npc_dota_hero_axe_png.vtex_c'])
+        self.assertEqual(matches['timbersaw']['status'],'unique')
+        self.assertEqual(matches['windranger']['status'],'unique')
+        self.assertEqual(matches['arc-warden']['status'],'missing')
+        paths['panorama/images/heroes/axe_png.vtex_c']={}
+        self.assertEqual(next(m for m in match_hero_portraits(paths) if m['id']=='axe')['status'],'ambiguous')

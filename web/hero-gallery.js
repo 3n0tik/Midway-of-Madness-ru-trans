@@ -1,0 +1,5 @@
+(function(root){'use strict';
+function allHeroes(){return [...root.MidwayPick.roster,...root.MidwayProgressData.future.map(name=>({name,id:name.toLowerCase().replace(/ /g,'-'),future:true}))].sort((a,b)=>Number(!!a.future)-Number(!!b.future)||a.name.localeCompare(b.name));}
+function render(container,onSelect,selected){if(!container)return;container.replaceChildren(...allHeroes().map(h=>{const b=document.createElement('button');b.type='button';b.className='hero-tile'+(h.future?' future-hero':'');b.dataset.heroId=h.id;b.disabled=!!h.future;b.setAttribute('aria-label',h.name+(h.future?' — следующая глава':''));if(selected===h.id)b.setAttribute('aria-pressed','true');else if(!h.future)b.setAttribute('aria-pressed','false');const name=document.createElement('strong');name.textContent=h.name;const note=document.createElement('small');note.textContent=h.future?'🔒 Следующая глава':h.starter?'Стартовый':'Дополнительный';b.append(root.MidwayIcons.icon('hero',h.name,h.id),name,note);if(!h.future)b.addEventListener('click',()=>onSelect(h.id));return b;}));}
+root.MidwayHeroGallery={allHeroes,render};
+})(globalThis);

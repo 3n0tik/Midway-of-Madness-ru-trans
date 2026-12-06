@@ -17,6 +17,7 @@ from src.game_resource_index import list_resources
 from src.game_recipes import explicit_recipes
 from src.vpk_reader import read_files, MAX_RESOURCE
 from src.steam_locator import locate_archive
+from src.hero_assets import match_hero_portraits
 from scripts.build_web import catalog, load
 
 PNG = b'\x89PNG\r\n\x1a\n'
@@ -83,7 +84,7 @@ def write_json(path, obj):
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-def extract(archive, out, *, vrf=None, configs=False, limit=500):
+def extract(archive, out, *, vrf=None, configs=False, limit=500, heroes_only=False):
     archive = archive.resolve(strict=True)
     out = safe_output(out, archive)
     if vrf is not None:
@@ -92,7 +93,8 @@ def extract(archive, out, *, vrf=None, configs=False, limit=500):
             raise ValueError('--vrf must name Source2Viewer-CLI executable')
     resources = list_resources(archive)
     entries = catalog(load(ROOT/'localization/english.json'), load(ROOT/'localization/translations.json'))
-    matches = matching_textures(entries, resources)
+    portraits = match_hero_portraits(resources)
+    matches = portraits if heroes_only else matching_textures(entries, resources) + portraits
     config_names = sorted(n for n in resources if config_candidate(n))
     inventory = [{'path': n, **resources[n]} for n in config_names]
     event_images = [{'path': n, **resources[n]} for n in sorted(resources)
@@ -131,7 +133,8 @@ def extract(archive, out, *, vrf=None, configs=False, limit=500):
                 report['config_results'].append({'path':name,'status':'error','error':str(err)})
     if vrf is not None:
         selected = [m for m in matches if m['status']=='unique'][:limit]
-        for m in selected:
+        for i, m in enumerate(selected, 1):
+            print(f'[{i}/{len(selected)}] {m["category"]}: {m["name"]}', file=sys.stderr, flush=True)
             name = m['candidates'][0]
             if resources[name]['size'] > MAX_TEXTURE:
                 m['status'] = 'size_limit'
@@ -159,7 +162,8 @@ def extract(archive, out, *, vrf=None, configs=False, limit=500):
     write_json(out/'report.json', report)
     summary = {'config_candidates':len(config_names),'event_images':len(event_images),
                'texture_matches':{status:sum(m['status']==status for m in matches) for status in sorted({m['status'] for m in matches})},
-               'explicit_recipes':len(report['recipes']), 'hero_pools':report['hero_pool_status']}
+               'explicit_recipes':len(report['recipes']), 'hero_pools':report['hero_pool_status'],
+               'hero_portraits': {status: sum(m['category']=='hero' and m['status']==status for m in matches) for status in sorted({m['status'] for m in matches if m['category']=='hero'})}}
     print(json.dumps(summary, ensure_ascii=False))
     return report
 
@@ -169,6 +173,7 @@ def main():
     source.add_argument('--vpk', type=Path)
     source.add_argument('--dota-path', type=Path)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--heroes-only', action='store_true', help='Only match and convert portraits of the 29 event heroes')
     parser.add_argument('--configs', action='store_true', help='Extract candidate configs locally and parse supported explicit KV1 recipes')
     parser.add_argument('--vrf', type=Path, help='Optional installed Source2Viewer-CLI.exe path')
     parser.add_argument('--limit', type=int, default=500, help='Maximum unique texture conversions')
@@ -176,7 +181,7 @@ def main():
     if not 1<=args.limit<=1000:
         parser.error('--limit must be 1..1000')
     try:
-        extract(args.vpk or locate_archive(args.dota_path), args.out, vrf=args.vrf, configs=args.configs, limit=args.limit)
+        extract(args.vpk or locate_archive(args.dota_path), args.out, vrf=args.vrf, configs=args.configs, limit=args.limit, heroes_only=args.heroes_only)
     except (OSError, ValueError) as error:
         parser.exit(1, f'Extraction error: {error}\n')
 
