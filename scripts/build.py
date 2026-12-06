@@ -35,14 +35,8 @@ def safe_output(out, source):
             raise ValueError('Output must be outside the archive directory')
     return out
 
-def build(source, out, *, vpk=False, english=ROOT/'localization/english.json',
-          russian=ROOT/'localization/translations.json'):
-    out = safe_output(out, source)
-    if vpk:
-        entries = read_files(source, RESOURCES)
-        raw = {name: entries[resource] for name, resource in zip(NAMES, RESOURCES)}
-    else:
-        raw = {name: (source/name).read_bytes() for name in NAMES}
+def merge_event(raw, english, russian):
+    """Merge the two current event resources without writing files."""
     en_language, en = parse(raw[NAMES[0]])
     ru_language, ru = parse(raw[NAMES[1]])
     if en_language.lower() != 'english' or ru_language.lower() != 'russian':
@@ -66,6 +60,17 @@ def build(source, out, *, vpk=False, english=ROOT/'localization/english.json',
         'source_sha256': {name: hashlib.sha256(data).hexdigest() for name, data in raw.items()},
         'output_sha256': hashlib.sha256(payload).hexdigest(),
     }
+    return payload, report
+
+def build(source, out, *, vpk=False, english=ROOT/'localization/english.json',
+          russian=ROOT/'localization/translations.json'):
+    out = safe_output(out, source)
+    if vpk:
+        entries = read_files(source, RESOURCES)
+        raw = {name: entries[resource] for name, resource in zip(NAMES, RESOURCES)}
+    else:
+        raw = {name: (source/name).read_bytes() for name in NAMES}
+    payload, report = merge_event(raw, english, russian)
     out.mkdir(parents=True, exist_ok=False)
     (out/NAMES[1]).write_bytes(payload)
     (out/'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')

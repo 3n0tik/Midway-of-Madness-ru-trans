@@ -46,3 +46,23 @@ python scripts/build.py --vpk "D:\Steam\steamapps\common\dota 2 beta\game\dota\p
 Результат: dark_carnival_game_mode_russian.txt (UTF-8 BOM, CRLF) и report.json (статусы строк, устаревшие ключи, SHA-256). Для повторной сборки укажите другую новую папку. Чтение VPK проверяет CRC32 выбранных ресурсов и не меняет исходные файлы. Чтение VPK v1/v2 проверено на синтетических данных; совместимость с установленной Dota 2 не подтверждена. Субтитры, дополнительные ресурсы dota, создание VPK и установка — будущие этапы. Не копируйте экспериментальный результат в папку игры.
 
 Исследовательский ориентир — [описание BattlePass](https://battlepass.ru/dota2/temnyy-karnaval/russkiy-perevod). Код и словарь BattlePass в проект не включены.
+
+## Экспериментальная сборка VPK (0.3-dev)
+
+В отличие от команды build.py (только TXT), package.py генерирует отдельный неподписанный VPK v2 в **новой внешней папке**. Код не изменяет исходные архивы или настройки Dota 2. Не переносите результат в игру: клиентская и онлайн-совместимость ещё не подтверждены.
+
+```powershell
+python scripts/package.py build --vpk "D:\Steam\steamapps\common\dota 2 beta\game\dota\pak01_dir.vpk" --out "$HOME\MidwayPackage"
+python scripts/package.py verify --package "$HOME\MidwayPackage"
+python scripts/package.py status --package "$HOME\MidwayPackage" --vpk "D:\Steam\steamapps\common\dota 2 beta\game\dota\pak01_dir.vpk"
+```
+
+Можно заменить --vpk на --source-dir с извлечёнными TXT. На выходе: pak90_dir.vpk, pak90_000.vpk, отдельный русский TXT, report.json и manifest.json. Проверка перечитывает архив, проверяет CRC32, сверяет SHA-256 и сравнивает его с детерминированной пересборкой. Это проверка целостности, не подтверждение подписи или совместимости с VAC. Status сравнивает хеши входных ресурсов; код возврата 2 означает устаревшие исходники.
+
+### Субтитры
+
+Добавьте --with-subtitles к build, чтобы прочитать английские субтитры и (если имеются) официальные русские. При --source-dir файлы называются subtitles_event_dark_carnival_pve_english.txt и subtitles_event_dark_carnival_pve_russian.txt. Они должны соответствовать плоскому формату KeyValues lang/Language/Tokens. Точный формат реального ресурса ещё предстоит проверить.
+
+subtitles_template.json содержит английские реплики по ключам и пустые или ранее подготовленные русские значения. Его можно отредактировать локально и указать --subtitle-dictionary с путём к результату. Если ни одной нашей реплики не применено, русский файл субтитров не помещается в VPK. Существующий официальный перевод имеет приоритет. База субтитров в репозитории пока пуста, чужой словарь BattlePass не импортирован.
+
+Формат архивов: [Source 2 Wiki — VPK](https://www.source2.wiki/FileFormats/vpk). Сборка использует собственную реализацию CRC32 и стандартных MD5-полей VPK v2; подписи нет. Не копируются ни код, ни тексты BattlePass. Дополнительные строки из dota_english/dota_russian и установка/удаление пакета в Dota остаются следующими этапами.

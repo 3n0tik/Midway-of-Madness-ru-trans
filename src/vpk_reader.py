@@ -13,11 +13,12 @@ def exact(stream, size):
         raise ValueError('Truncated VPK')
     return data
 
-def read_files(index_path, names):
+def read_files(index_path, names, *, optional=()):
     path = Path(index_path)
     if not path.name.endswith('_dir.vpk'):
         raise ValueError('Expected a directory VPK (*_dir.vpk)')
-    wanted = {name.encode('utf-8'): name for name in names}
+    names = set(names)
+    wanted = {name.encode('utf-8'): name for name in names | set(optional)}
     found = {}
     with path.open('rb') as index:
         signature, version, tree_size = struct.unpack('<III', exact(index, 12))
@@ -85,7 +86,7 @@ def read_files(index_path, names):
                     pos += preload
         if pos != len(tree):
             raise ValueError('Unexpected bytes after VPK tree')
-    missing = set(names) - found.keys()
+    missing = names - found.keys()
     if missing:
         raise ValueError('Missing VPK resources: ' + ', '.join(sorted(missing)))
     return found
