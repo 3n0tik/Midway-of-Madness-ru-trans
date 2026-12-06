@@ -1,0 +1,6 @@
+(function(root){'use strict';
+const categories={souvenir:'Сувениры',augment:'Примочки (часть)',item:'Предметы',ability:'Способности'};
+function search(entries,query,category){const words=query.toLowerCase().trim().split(/\s+/).filter(Boolean);return entries.filter(e=>(category==='all'||e.category===category)&&words.every(w=>[e.name,e.english,e.description,e.id].join(' ').toLowerCase().includes(w)));}
+function normalize(raw,entries){raw=raw&&typeof raw==='object'?raw:{};const valid=new Set(entries.map(e=>e.id));const str=(key,max)=>typeof raw[key]==='string'?raw[key].slice(0,max):'';return {hero:str('hero',80),name:str('name',100),notes:str('notes',4000),ids:[...new Set(Array.isArray(raw.ids)?raw.ids.filter(id=>typeof id==='string'&&valid.has(id)):[])].slice(0,100)};}
+function toggle(build,id){return {...build,ids:build.ids.includes(id)?build.ids.filter(x=>x!==id):[...build.ids,id].slice(0,100)};}
+const api={categories,search,normalize,toggle};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MidwayModel=api;})(globalThis);
