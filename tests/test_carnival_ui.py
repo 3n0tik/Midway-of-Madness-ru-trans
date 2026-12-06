@@ -31,9 +31,15 @@ class CarnivalUiTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         manager = Manager(root)
         root.geometry('1040x680')
-        root.update_idletasks()
+        root.deiconify()
+        manager.tabs.select(manager.main_tab)
+        root.update()
         button = manager.install_button
-        self.assertTrue(button.winfo_ismapped())
+        self.assertEqual(manager.tabs.select(), str(manager.main_tab))
+        self.assertTrue(button.winfo_ismapped(),
+                        f'root={root.winfo_geometry()}, panel={manager.game_panel.winfo_geometry()}, '
+                        f'mapped={root.winfo_ismapped()}/{manager.game_panel.winfo_ismapped()}')
+        self.assertGreater(button.winfo_height(), 1)
         self.assertLessEqual(button.winfo_rooty() + button.winfo_height(),
                              root.winfo_rooty() + root.winfo_height())
         self.assertNotIn(str(manager.main_scroll), str(button))

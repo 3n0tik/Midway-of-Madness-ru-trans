@@ -128,9 +128,19 @@ class Manager:
         tabs.add(main_tab, text='Русификатор')
         tabs.add(diagnostics_tab, text='Диагностика')
         tabs.add(journal_tab, text='Журнал')
+        self.tabs, self.main_tab = tabs, main_tab
         # Reserve the installation controls before allocating the scrollable form.
-        game = ttk.LabelFrame(main_tab, text='3 · Установка в Dota 2', padding=8)
-        game.pack(side='bottom', fill='x', pady=(5, 0))
+        game = ttk.LabelFrame(content, text='3 · Установка в Dota 2', padding=8)
+        game.pack(side='bottom', fill='x', pady=(5, 0), before=tabs)
+        self.game_panel = game
+        def show_game_panel(event=None):
+            if tabs.select() == str(main_tab):
+                if not game.winfo_manager():
+                    game.pack(side='bottom', fill='x', pady=(5, 0), before=tabs)
+            else:
+                game.pack_forget()
+        tabs.bind('<<NotebookTabChanged>>', show_game_panel)
+        tabs.select(main_tab)
         action_row = ttk.Frame(game)
         action_row.pack(side='bottom', fill='x')
         self.button(action_row, 'Установить в игру', lambda: self.start('game_install'), style='Primary.TButton')
