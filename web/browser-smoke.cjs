@@ -13,6 +13,17 @@ const {pathToFileURL}=require('node:url');
   await page.locator('a[href="#progress"]').first().click();
   await page.locator('#progress').waitFor({state:'visible'});
   assert.deepEqual(errors,[]);
+  assert.equal(await page.evaluate(()=>globalThis.MIDWAY_ASSETS.length),377);
+  const localAssets=await page.evaluate(()=>[
+    globalThis.MidwayIcons.paths('hero','Axe','axe')[0],
+    globalThis.MidwayIcons.paths('hero','Invoker','invoker')[0],
+    globalThis.MidwayIcons.paths('item','Mjollnir')[0],
+    globalThis.MidwayIcons.paths('relic','Spell Prism')[0],
+    globalThis.MidwayIcons.paths('souvenir','Whirlwind Rig','dota_tooltip_ability_item_dark_carnival_relic_whirlwind_rig')[0]
+  ]);
+  assert.ok(localAssets.every(s=>s.startsWith('assets/game/')));
+  const loaded=await page.evaluate(async paths=>Promise.all(paths.map(src=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img.naturalWidth>0);img.onerror=()=>resolve(false);img.src=src;}))),localAssets);
+  assert.deepEqual(loaded,[true,true,true,true,true]);
   assert.equal(await page.locator('#progress-heroes article').count(),29);
   assert.equal(await page.locator('#progress-heroes .future-hero').count(),9);
   assert.equal(await page.locator('#progress-heroes .future-hero select').count(),0);
