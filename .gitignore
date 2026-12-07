@@ -9,3 +9,8 @@ build/
 dist/
 *.spec
 *.exe
+
+# Generated website and local-only Steam companion data.
+web-dist/
+node_modules/
+companion/private/

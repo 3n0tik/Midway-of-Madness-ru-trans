@@ -81,8 +81,14 @@ def build(out, asset_dirs=()):
         raise ValueError(f'Missing expected catalog category: {counts}')
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     out.mkdir(parents=True)
-    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js', 'hero-gallery.js', 'guides-data.js', 'guides-model.js', 'guides-ui.js', 'icons.js', 'progress-data.js', 'progress-model.js', 'progress-store.js', 'progress-ui.js', 'game-pools.js', 'relic-pools.js'):
+    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js', 'hero-gallery.js', 'guides-data.js', 'guides-model.js', 'guides-ui.js', 'icons.js', 'progress-data.js', 'progress-model.js', 'progress-store.js', 'progress-ui.js', 'profile.css', 'sync-ui.js', 'exchange.css', 'exchange-data.js', 'exchange-model.js', 'exchange-ui.js', 'directory.css', 'hero-directory.js', 'game-pools.js', 'relic-pools.js'):
         shutil.copyfile(ROOT/'web'/name, out/name)
+    # Keep one release's UI and storage models together in previously cached tabs.
+    index_path = out/'index.html'
+    versioned = re.sub(r'((?:src|href)=")([a-z][a-z0-9-]*\.(?:js|css))(")',
+                       lambda m: m[1]+m[2]+'?v='+revision[:12]+m[3],
+                       index_path.read_text(encoding='utf-8'))
+    index_path.write_text(versioned, encoding='utf-8')
     (out/'assets').mkdir()
     for name in ('icon.png', 'mascot.png', 'banner.png'):
         shutil.copyfile(ROOT/'MidwayTheme'/name, out/'assets'/name)

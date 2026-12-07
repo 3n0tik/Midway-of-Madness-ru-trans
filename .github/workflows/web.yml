@@ -21,6 +21,8 @@ jobs:
       - run: python -m unittest discover -s tests -p test_web_catalog.py -v
       - run: python -m unittest discover -s tests -p test_game_extraction.py -v
       - run: node --test web/*.test.cjs
+      - run: node --test companion/*.test.cjs
+      - run: python -m unittest discover -s companion -p 'test_*.py' -v
       - run: node --check web/app.js
       - run: node --check web/pick-ui.js
       - run: node --check web/guides-ui.js
