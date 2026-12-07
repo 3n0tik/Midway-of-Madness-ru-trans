@@ -1,0 +1,56 @@
+{
+  "generator": "protobufjs@7.6.6 from the original pinned Valve protocol declarations, keepCase:true",
+  "sourceRevision": "6e36e6ffc55c2878dacdf08a32f930518ff06518",
+  "sourceSha256": {
+    "events.proto": "3337f2aee51871196bce71c26586aa2d589788f82c7ddd71fd5a3bfd2c7979fc",
+    "event_gcmessages_common.proto": "1e25a74f0955babbe898e55e36c6b2e9fdf37b8e849bc32b3da012bc9d495e04",
+    "event_gcmessages_client.proto": "ac634151fc2a51802c2020150dcf61c8b3e1363429e676cc8eaac291a920ff46",
+    "dota_gcmessages_client.proto": "94f09a60ffd2098390c4f7a448904ae54488506ccc75576cdf07b3d16b6571c6",
+    "gcsdk_gcmessages.proto": "64a82013f55b8dcf5c9410197fe12778e316bd82f0676b0856a22207e316312e"
+  },
+  "requestEventPoints": {
+    "messageId": 15000,
+    "hex": "0836107b"
+  },
+  "eventPoints": {
+    "messageId": 15001,
+    "accountId": 123,
+    "hex": "08011210087b10363a0308f86e3a0508dc6f1002",
+    "expectedActions": {
+      "14200": 1,
+      "14300": 2
+    }
+  },
+  "stats": {
+    "messageId": 9144,
+    "hex": "080110ffffffffffffffffff011063100710bf843d10c801108094ebdc0310809bee0210e38ad302100810ff93ebdc0310cec2f10518956120ac07",
+    "statValues": [
+      "18446744073709551615",
+      "99",
+      "7",
+      "999999",
+      "200",
+      "1000000000",
+      "6000000",
+      "5555555",
+      "8",
+      "999999999",
+      "12345678"
+    ],
+    "souvenirIds": [
+      12437
+    ],
+    "antiqueIds": [
+      940
+    ]
+  },
+  "clientHello": {
+    "messageId": 4006,
+    "hex": "186820003801",
+    "expected": {
+      "client_session_need": 104,
+      "client_launcher": 0,
+      "engine": 1
+    }
+  }
+}

@@ -81,7 +81,7 @@ def build(out, asset_dirs=()):
         raise ValueError(f'Missing expected catalog category: {counts}')
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     out.mkdir(parents=True)
-    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js', 'hero-gallery.js', 'guides-data.js', 'guides-model.js', 'guides-ui.js', 'icons.js', 'progress-data.js', 'progress-model.js', 'progress-store.js', 'progress-ui.js', 'game-pools.js', 'relic-pools.js'):
+    for name in ('index.html', 'style.css', 'model.js', 'app.js', 'pick-model.js', 'pick-ui.js', 'hero-gallery.js', 'guides-data.js', 'guides-model.js', 'guides-ui.js', 'icons.js', 'progress-data.js', 'progress-model.js', 'progress-store.js', 'progress-ui.js', 'profile.css', 'sync-ui.js', 'exchange.css', 'exchange-data.js', 'exchange-model.js', 'exchange-ui.js', 'directory.css', 'hero-directory.js', 'game-pools.js', 'relic-pools.js'):
         shutil.copyfile(ROOT/'web'/name, out/name)
     (out/'assets').mkdir()
     for name in ('icon.png', 'mascot.png', 'banner.png'):

@@ -1,0 +1,69 @@
+/* Strange Exchange uses the same brass-and-velvet language as the main UI. */
+.exchange-toolbar {
+  display: grid; grid-template-columns: minmax(160px, 210px) minmax(180px, 1fr) auto;
+  align-items: center; gap: 24px; padding: 22px 24px;
+  border: 1px solid #866647; border-top: 2px solid #bd975d; border-radius: 4px;
+  background: linear-gradient(110deg, #33232c, #211c2b);
+}
+.exchange-toolbar label { font-size: 11px; letter-spacing: .3px; }
+.exchange-toolbar input { max-width: 150px; color: var(--light); font-size: 22px; font-weight: 650; }
+.exchange-toolbar .actions { margin: 0; justify-content: flex-end; gap: 8px; }
+.exchange-budget-summary { display: flex; flex-direction: column; gap: 7px; }
+.exchange-budget-summary strong { color: var(--light); font: 600 28px Georgia, serif; }
+.exchange-budget-summary .muted { font-size: 11px; }
+#exchange-root > .muted { max-width: 890px; margin: 18px 0; font-size: .82rem; }
+#exchange-status { min-height: 23px; color: #d6bd90; }
+.exchange-grid { display: grid; gap: 12px; min-width: 0; margin: 22px 0; }
+.exchange-track { --track-accent: #85aaa0; display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 20px; min-width: 0; padding: 16px 18px; border: 1px solid #493a44; border-left: 3px solid var(--track-accent); border-radius: 3px; background: linear-gradient(110deg, #231c29, #15121b); }
+.exchange-track:nth-child(2) { --track-accent: #829bc1; }
+.exchange-track:nth-child(3) { --track-accent: #c3a16a; }
+.exchange-track:nth-child(4) { --track-accent: #aea4b2; }
+.exchange-track:nth-child(5) { --track-accent: #b28fc9; }
+.exchange-track:nth-child(6) { --track-accent: #c78295; }
+.exchange-track:nth-child(7) { --track-accent: #99b889; }
+.exchange-track:nth-child(8) { --track-accent: #c7a375; }
+.exchange-track-title h3 { margin: 0 0 7px; color: var(--track-accent); font-size: 19px; }
+.exchange-track-title small { font-size: 10px; }
+.exchange-nodes { display: grid; grid-template-columns: repeat(8, minmax(65px, 1fr)); gap: 10px; min-width: 0; overflow-x: auto; padding: 5px 4px 9px; scrollbar-width: thin; scrollbar-color: #765c4d #18111d; }
+.exchange-node { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; min-width: 0; padding: 13px 5px 8px; border: 1px solid #5d4a58; border-radius: 4px; background: #17131d; color: #c3b9c5; transition: background .15s, border-color .15s; }
+.exchange-node:not(:last-child)::after { content: ""; position: absolute; top: 38px; right: -11px; width: 10px; height: 1px; background: #735a47; pointer-events: none; }
+.exchange-node strong { color: #e6d5bd; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.exchange-node small { color: #b9a2ad; font-size: 9px; }
+.exchange-node-index { position: absolute; top: 3px; left: 6px; color: #9c8b9b; font-size: 8px; }
+.exchange-node[data-state="selected"] { border-color: var(--track-accent); background: linear-gradient(145deg, #37463b, #24283a); box-shadow: inset 0 2px var(--track-accent); }
+.exchange-node[data-state="selected"] strong { color: #f7e9c9; }
+.exchange-node[data-state="selected"] small { color: #c2d5bf; }
+.exchange-node[data-state="available"] { border-color: #937752; background: #30242b; }
+.exchange-node[data-state="unaffordable"] strong { color: #ae9fb1; }
+.exchange-node[data-state="unaffordable"] { background: #141018; }
+.exchange-node:hover { border-color: var(--gold); background: #41313e; }
+.exchange-node:focus-visible { z-index: 1; }
+.exchange-detail { margin-top: 22px; padding: 23px 26px; border-color: #8d6a46; background: linear-gradient(120deg, #28243a, #1d1723); }
+.exchange-detail h3 { margin: 8px 0 4px; font-size: 24px; }
+.exchange-detail p { max-width: 800px; }
+#exchange-root > details { margin-top: 25px; padding: 15px 20px; border: 1px solid var(--faint-line); border-radius: 3px; background: #16121b; font-size: .78rem; }
+#exchange-root > details p { line-height: 1.8; }
+@media (max-width: 850px) {
+  .exchange-toolbar { grid-template-columns: 1fr 1fr; gap: 18px; }
+  .exchange-toolbar .actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .exchange-track { grid-template-columns: 1fr; gap: 9px; padding: 14px; }
+  .exchange-track-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .exchange-track-title h3 { margin: 0; font-size: 18px; }
+}
+@media (max-width: 560px) {
+  .exchange-toolbar { padding: 18px; gap: 16px; }
+  .exchange-toolbar label { font-size: 10px; }
+  .exchange-toolbar input { max-width: 110px; font-size: 20px; }
+  .exchange-budget-summary strong { font-size: 24px; }
+  .exchange-budget-summary .muted { font-size: 10px; }
+  .exchange-toolbar .actions .secondary { flex: 1; padding-left: 9px; padding-right: 9px; font-size: 11px; }
+  .exchange-nodes { grid-template-columns: repeat(8, 63px); gap: 9px; padding-bottom: 12px; }
+  .exchange-track { padding: 13px 10px; }
+  .exchange-node:not(:last-child)::after { right: -10px; width: 9px; }
+  .exchange-node { min-height: 72px; }
+  .exchange-node strong { font-size: 12px; }
+  .exchange-detail { padding: 20px; }
+  .exchange-detail h3 { font-size: 21px; }
+}
+.exchange-grid > .exchange-detail { margin-top: 0; }
+.exchange-nodes { overscroll-behavior-x: contain; }
