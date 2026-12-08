@@ -28,6 +28,8 @@ jobs:
       - run: node --check web/guides-ui.js
       - run: node --check web/progress-ui.js
       - run: node --check web/progress-store.js
+      - run: node --check web/sync-bootstrap.js
+      - run: node --check web/sync-ui.js
       - run: node --check web/icons.js
       - run: python scripts/check_game_assets.py
       - run: python scripts/build_web.py --out web-dist
@@ -36,6 +38,7 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1.58.2
       - run: npx playwright install --with-deps chromium
       - run: node web/browser-smoke.cjs
+      - run: node web/sync-browser-smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: Midway-Web-preview
@@ -45,9 +48,22 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:
           path: web-dist
+  windows-sync:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the Windows launcher and local sync
+        shell: pwsh
+        run: |
+          $syncTests = Get-ChildItem companion -Filter '*.test.cjs' | ForEach-Object { $_.FullName }
+          & node --test @syncTests
+          exit $LASTEXITCODE
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: preview
+    needs: [preview, windows-sync]
     runs-on: ubuntu-latest
     permissions:
       pages: write

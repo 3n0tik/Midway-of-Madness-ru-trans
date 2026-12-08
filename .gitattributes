@@ -1,0 +1,3 @@
+# Keep batch-file bytes intact in both checkouts and GitHub ZIP downloads.
+# This launcher is deliberately ASCII with CRLF line endings.
+companion/Start-MidwaySync.cmd -text whitespace=cr-at-eol
