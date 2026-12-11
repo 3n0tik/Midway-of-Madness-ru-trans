@@ -45,8 +45,10 @@ def validate(en, ru, scope=False):
                 continue
             checked += 1
             name = f'{section}/{key}'
-            if key not in target or not target[key].strip():
+            if key not in target or (source.strip() and not target[key].strip()):
                 errors.append(f'MISSING {name}')
+                continue
+            if not source.strip() and not target[key].strip():
                 continue
             if tokens(source) != tokens(target[key]):
                 errors.append(f'TOKENS {name}: missing={dict(tokens(source)-tokens(target[key]))}; extra={dict(tokens(target[key])-tokens(source))}')

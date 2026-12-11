@@ -32,8 +32,10 @@ def summarize(folder):
     return {'package': str(folder.resolve()), 'verified': True,
             'resources': manifest['resources'], 'event': report['counts'],
             'extra': report.get('dota_extras', {}).get('counts', {}),
+            'addon': report.get('addon', {}).get('counts', {}),
             'subtitles': report.get('subtitles', {}).get('counts', {}),
             'quality': {'latin_only': len(report['quality']['latin_only']) if 'quality' in report else None,
+                        'addon_latin_only': len(report.get('addon', {}).get('latin_only', [])),
                         'shared_candidates': len(report.get('quality', {}).get('shared_label_candidates', []))}}
 
 def run_action(action, *, archive='', folder='', subtitles=True, dota_keys=True,

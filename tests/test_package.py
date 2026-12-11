@@ -10,6 +10,9 @@ from scripts.package import package, verify, status, INDEX, CHUNK, MANIFEST, TEM
 from src.keyvalues import render, parse
 from src.subtitles import EN, RU
 from src.vpk_writer import EVENT, SUBTITLES, encode_package, BLOCK
+from src.addon_localization import (EN as ADDON_EN, RU as ADDON_RU,
+                                    EN_NAME as ADDON_EN_NAME, RU_NAME as ADDON_TXT)
+from src.vpk_reader import read_files
 
 class PackageTests(unittest.TestCase):
     def setUp(self):
@@ -114,3 +117,43 @@ class PackageTests(unittest.TestCase):
         path.write_text(json.dumps(manifest), encoding='utf-8')
         with self.assertRaises(ValueError):
             verify(self.output)
+
+    def test_separate_addon_preserves_official_russian_and_conflicting_keys(self):
+        (self.source/NAMES[0]).write_bytes(render({'shared': 'Spell Shard'}, 'english'))
+        (self.source/NAMES[1]).write_bytes(render({}))
+        (self.source/ADDON_EN_NAME).write_bytes(render(
+            {'shared': 'Crystal', 'new': 'Damage %value%', 'official': 'Health', 'unreviewed': 'New effect'},
+            'english'))
+        (self.source/ADDON_TXT).write_bytes(render({'official': 'Здоровье', 'ru_only': 'Официальная строка'}))
+        self.english.write_text(json.dumps({SECTION: {'shared': 'Spell Shard', 'new': 'Damage %value%'},
+                                            'dark_carnival_addon': {'shared': 'Crystal'}}), encoding='utf-8')
+        self.russian.write_text(json.dumps({SECTION: {'shared': 'Осколок заклинания', 'new': 'Урон %value%',
+                                                     'official': 'Не заменять'},
+                                            'dark_carnival_addon': {'shared': 'Кристалл'}}), encoding='utf-8')
+        manifest = self.make()
+        self.assertEqual(manifest['schema'], 2)
+        self.assertEqual(manifest['resources'], [EVENT])
+        self.assertEqual(parse(read_files(self.output/INDEX, [EVENT])[EVENT])[1]['shared'], 'Осколок заклинания')
+        self.assertEqual(parse((self.output/ADDON_TXT).read_bytes())[1],
+                         {'shared': 'Кристалл', 'new': 'Урон %value%', 'official': 'Здоровье',
+                          'ru_only': 'Официальная строка', 'unreviewed': 'New effect'})
+        self.assertEqual(manifest, verify(self.output))
+        self.assertEqual(status(self.output, self.source)['state'], 'fresh')
+        (self.source/ADDON_EN_NAME).write_bytes(render({'new': 'Changed effect'}, 'english'))
+        self.assertEqual(status(self.output, self.source)['changed_resources'], [ADDON_EN])
+        (self.output/ADDON_TXT).write_bytes(render({'new': 'Подмена'}))
+        with self.assertRaises(ValueError):
+            verify(self.output)
+
+    def test_incomplete_or_missing_migrated_addon_is_not_a_successful_build(self):
+        (self.source/ADDON_EN_NAME).write_bytes(render({'new': 'Effect'}, 'english'))
+        with self.assertRaisesRegex(ValueError, 'Incomplete Dark Carnival'):
+            self.make()
+        self.assertFalse(self.output.exists())
+        (self.source/ADDON_EN_NAME).unlink()
+        (self.source/NAMES[0]).write_bytes(render({
+            'DarkCarnival_Hud_Souvenirs': 'Souvenirs',
+            'DarkCarnival_HeroSelect_RecentChanges_Notes_1_Header': 'December 10th, 2026'}, 'english'))
+        with self.assertRaisesRegex(ValueError, 'descriptions moved'):
+            self.make()
+        self.assertFalse(self.output.exists())

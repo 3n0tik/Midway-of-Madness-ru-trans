@@ -13,6 +13,8 @@ from src.keyvalues import parse, render
 from src.localization import merge
 from src.vpk_reader import read_files
 from scripts.validate import load
+from src.addon_localization import (read_addon_inputs, build_addon, RU_NAME as ADDON_TXT,
+                                    require_complete_sources)
 
 SECTION = 'dark_carnival_game_mode'
 NAMES = [SECTION + '_english.txt', SECTION + '_russian.txt']
@@ -72,8 +74,15 @@ def build(source, out, *, vpk=False, english=ROOT/'localization/english.json',
     else:
         raw = {name: (source/name).read_bytes() for name in NAMES}
     payload, report = merge_event(raw, english, russian)
+    addon_raw = read_addon_inputs(source, vpk=vpk)
+    require_complete_sources(raw[NAMES[0]], addon_raw)
+    addon, addon_report = build_addon(addon_raw, load(english), load(russian))
+    if addon is not None:
+        report['addon'] = addon_report
     out.mkdir(parents=True, exist_ok=False)
     (out/NAMES[1]).write_bytes(payload)
+    if addon is not None:
+        (out/ADDON_TXT).write_bytes(addon)
     (out/'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     return report
 
