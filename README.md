@@ -8,7 +8,7 @@
 
 Русская локализация события «Балаган безумия» в Dota 2.
 
-![Version](https://img.shields.io/badge/version-1.0.4-bb8b45?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.0.5-bb8b45?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-x64-253f43?style=flat-square)
 [![CI](https://github.com/3n0tik/Midway-of-Madness-ru-trans/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/3n0tik/Midway-of-Madness-ru-trans/actions/workflows/validate.yml)
 
@@ -27,7 +27,7 @@
 - Перевод интерфейса события, сувениров, примочек и субтитров.
 - Автоматический поиск установленной Dota 2.
 - Сборка языкового пакета из актуальных ресурсов игры с сохранением официального перевода.
-- Экспериментальная установка и удаление отдельного языкового VPK.
+- Установка языкового VPK и перевода новых описаний ивента в `addon_russian.txt` с проверенной резервной копией.
 - Проверка целостности, актуальности и качества перевода.
 - Встроенная тема Dark Carnival и проверка обновлений.
 

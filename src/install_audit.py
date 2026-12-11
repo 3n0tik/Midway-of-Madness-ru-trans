@@ -15,6 +15,8 @@ from src.sandbox_install import package_snapshot, regular
 from src.subtitles import EN as SUB_EN, RU as SUB_RU
 from src.vpk_reader import read_files
 from src.vpk_writer import EVENT, SUBTITLES, encode_package
+from src.addon_localization import EN as ADDON_EN, RU as ADDON_RU, RU_NAME as ADDON_TXT
+from src import addon_install
 
 def compare_entries(expected, actual, original_en=None, original_ru=None):
     original_en = original_en or {}
@@ -97,11 +99,35 @@ def audit_install(archive, folder, home):
                 raise ValueError('Installation changed while being checked; retry')
         except (OSError, ValueError, KeyError) as error:
             result['parse_error'] = str(error)
+    installed_addon_hash = ownership.get('addon_sha256') if ownership else None
+    addon_matches = ADDON_TXT not in payloads and installed_addon_hash is None
+    if ADDON_TXT in payloads:
+        try:
+            addon_state = addon_install.status(archive)
+            result['addon_state'] = addon_state['state']
+            actual_bytes = regular(addon_install.target_for(archive))
+            expected_entries = parse(payloads[ADDON_TXT])[1]
+            actual_entries = parse(actual_bytes, source=ADDON_RU)[1]
+            original_en = parse(raw[ADDON_EN])[1] if ADDON_EN in raw else {}
+            original_ru = parse(raw[ADDON_RU])[1] if ADDON_RU in raw else {}
+            comparison = compare_entries(expected_entries, actual_entries, original_en, original_ru)
+            comparison.update(resource_expected=True, resource_installed=addon_state['state'] == 'installed',
+                              bytes_match=actual_bytes == payloads[ADDON_TXT])
+            if addon_install.status(archive) != addon_state:
+                raise ValueError('Addon installation changed while being checked; retry')
+            result['resources'][ADDON_RU] = comparison
+            addon_matches = bool(addon_state['state'] == 'installed' and comparison['bytes_match']
+                                 and ownership and ownership.get('addon_sha256') == digest(actual_bytes))
+        except (OSError, ValueError, KeyError) as error:
+            result['addon_error'] = str(error)
+    expected_resources = set(expected) | ({ADDON_RU} if ADDON_TXT in payloads else set())
     result['disk_verified'] = bool(state == 'installed' and result['archive_matches']
                                    and result['canonical_archive'] and not result.get('parse_error')
-                                   and set(result['resources']) == set(expected)
+                                   and addon_matches and set(result['resources']) == expected_resources
                                    and all(item['bytes_match'] for item in result['resources'].values()))
     result['expected_keys'] = sum(len(parse(value)[1]) for value in expected.values())
+    if ADDON_TXT in payloads:
+        result['expected_keys'] += len(parse(payloads[ADDON_TXT])[1])
     result['matching_keys'] = sum(item['matching_keys'] for item in result['resources'].values())
     result['latin_only_count'] = sum(len(item['latin_only']) for item in result['resources'].values())
     # Reports stay outside the game directory.

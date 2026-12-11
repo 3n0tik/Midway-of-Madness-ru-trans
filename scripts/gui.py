@@ -231,7 +231,8 @@ class Manager:
         self.button(action_row, 'Проверить установку', lambda: self.start('game_status'))
         ttk.Label(game, textvariable=self.game_state, foreground=gold,
                   wraplength=680).pack(anchor='w', pady=(0, 3))
-        ttk.Label(game, text='Запись только после подтверждения. Для обновления сначала удалите старый пакет.',
+        ttk.Label(game, text='Для обновления удалите старый пакет, затем соберите и установите новый. '
+                  'Исходный файл перевода ивента сохраняется в резервной копии.',
                   wraplength=680).pack(anchor='w', pady=(0, 4))
         self.main_scroll = ScrollPane(main_tab)
         self.main_scroll.pack(fill='both', expand=True)
@@ -397,11 +398,15 @@ class Manager:
 
     def show_metrics(self, result):
         event, subtitles = result['event'], result['subtitles']
-        values = (event.get('translated', 0), subtitles.get('translated', 0),
-                  event.get('missing', 0), len(result['resources']))
+        addon = result.get('addon', {})
+        values = (event.get('translated', 0) + addon.get('translated', 0), subtitles.get('translated', 0),
+                  event.get('missing', 0) + addon.get('missing', 0),
+                  len(result['resources']) + bool(addon))
         for variable, value in zip(self.metrics, values):
             variable.set(f'{value:,}'.replace(',', ' '))
         count = result.get('quality', {}).get('latin_only')
+        if count is not None:
+            count += result.get('quality', {}).get('addon_latin_only', 0)
         self.quality_state.set('Пересоберите пакет для проверки качества.' if count is None else
                                f'Английские строки: {count} (включая намеренные названия). Подробности: report.json.')
 
@@ -494,7 +499,12 @@ class Manager:
                 return
         confirmed = False
         if action in ('game_install', 'game_remove') and not dry:
-            operation = 'Установить выбранный перевод в Dota 2?' if action == 'game_install' else 'Удалить только файлы нашего перевода из Dota 2?'
+            operation = ('Установить выбранный перевод в Dota 2?\n'
+                         'Новые описания ивента записываются в addon_russian.txt с резервной копией. '
+                         'Официальные русские строки сохраняются.' if action == 'game_install' else
+                         'Удалить наш перевод из Dota 2?\n'
+                         'Файл ивента будет восстановлен из резервной копии, только если его не изменил Steam '
+                         'или другая программа.')
             confirmed = messagebox.askyesno('Подтвердите действие',
                 operation + '\n\nПодтвердите, что Dota 2 закрыта. Совместимость с VAC не подтверждена. '
                 'Не используйте защищённые серверы для тестирования.',
@@ -588,6 +598,8 @@ class Manager:
                         self.game_state.set(self.state.get())
                         if result.get('package_matches') is not None:
                             self.game_state.set(self.game_state.get() + (' · совпадает с пакетом' if result['package_matches'] else ' · отличается от пакета'))
+                        if result.get('addon', {}).get('preserved_external'):
+                            self.game_state.set(self.game_state.get() + ' · обновлённый файл ивента сохранён')
                 elif action == 'dictionaries':
                     self.state.set({'fresh':'Словари не изменились', 'stale':'Словари изменились — пересоберите пакет',
                                     'unknown':'Старая сборка — пересоберите для проверки словарей'}[result['state']])

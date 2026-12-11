@@ -20,6 +20,9 @@ from src.dota_extras import EN as DOTA_EN, RU as DOTA_RU, collect_extras, EVENT_
 from src.keyvalues import parse, render
 from src.quality import english_candidates, shared_candidates
 from src.steam_locator import locate_archive
+from src.addon_localization import (EN as ADDON_EN, RU as ADDON_RU,
+                                    RU_NAME as ADDON_TXT, read_addon_inputs, build_addon,
+                                    require_complete_sources)
 
 INDEX = 'pak90_dir.vpk'
 CHUNK = 'pak90_000.vpk'
@@ -29,7 +32,7 @@ TEMPLATE = 'subtitles_template.json'
 EVENT_TXT = EVENT.rsplit('/', 1)[-1]
 SUB_TXT = SUBTITLES.rsplit('/', 1)[-1]
 REQUIRED = frozenset((INDEX, CHUNK, REPORT, EVENT_TXT))
-OPTIONAL = frozenset((TEMPLATE, SUB_TXT))
+OPTIONAL = frozenset((TEMPLATE, SUB_TXT, ADDON_TXT))
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -46,20 +49,23 @@ def read_inputs(source, vpk, subtitles, dota_keys=False):
         required.append(SUB_EN)
         optional.append(SUB_RU)
     if vpk:
-        return read_files(source, required, optional=optional)
-    result = {}
-    for key in required + optional:
-        path = source/key.rsplit('/', 1)[-1]
-        if key in optional and not path.exists():
-            continue
-        result[key] = path.read_bytes()
+        result = read_files(source, required, optional=optional)
+    else:
+        result = {}
+        for key in required + optional:
+            path = source/key.rsplit('/', 1)[-1]
+            if key in optional and not path.exists():
+                continue
+            result[key] = path.read_bytes()
+    result.update(read_addon_inputs(source, vpk=vpk))
+    require_complete_sources(result[RESOURCES[0]], result)
     return result
 
 def verify(folder):
     folder = Path(folder)
     manifest = json.loads((folder/MANIFEST).read_text(encoding='utf-8'),
                           object_pairs_hook=unique)
-    if manifest.get('schema') != 1 or manifest.get('kind') != 'midway-ru-offline':
+    if manifest.get('schema') not in (1, 2) or manifest.get('kind') != 'midway-ru-offline':
         raise ValueError('Unexpected package manifest')
     if 'dictionary_sha256' in manifest:
         hashes = manifest['dictionary_sha256']
@@ -80,12 +86,27 @@ def verify(folder):
         raise ValueError('Subtitle resource manifest mismatch')
     if manifest['requested_subtitles'] != (TEMPLATE in records):
         raise ValueError('Subtitle template manifest mismatch')
+    has_addon = ADDON_TXT in records
+    if has_addon != (manifest['schema'] == 2):
+        raise ValueError('Addon package schema mismatch')
+    if has_addon and not {ADDON_EN, ADDON_RU} <= manifest['source_sha256'].keys():
+        raise ValueError('Addon source hashes are required')
+    if has_addon:
+        for key in (ADDON_EN, ADDON_RU):
+            value = manifest['source_sha256'][key]
+            if (not isinstance(value, str) or len(value) != 64
+                    or any(char not in '0123456789abcdef' for char in value)):
+                raise ValueError('Invalid addon source hash')
     payloads = {}
     for name, expected in records.items():
         data = (folder/name).read_bytes()
         if expected != {'size': len(data), 'sha256': digest(data)}:
             raise ValueError(f'SHA-256 or size mismatch: {name}')
         payloads[name] = data
+    if has_addon:
+        language, entries = parse(payloads[ADDON_TXT], source=ADDON_TXT)
+        if language.lower() != 'russian' or not entries:
+            raise ValueError('Invalid Russian addon localization')
     loose = {name: payloads[name.rsplit('/', 1)[-1]] for name in resources}
     if read_files(folder/INDEX, resources) != loose:
         raise ValueError('Archive resources differ from exported text')
@@ -151,6 +172,10 @@ def package(source, out, *, vpk=False, subtitles=False, dota_keys=False,
             report['quality']['shared_scan_error'] = str(error)
     resources = {EVENT: event}
     files = {EVENT_TXT: event}
+    addon, addon_report = build_addon(raw, load(Path(english)), load(Path(russian)))
+    if addon is not None:
+        files[ADDON_TXT] = addon
+        report['addon'] = addon_report
     if subtitles:
         payload, sub_report, template = build_subtitles(
             raw[SUB_EN], raw.get(SUB_RU), load(Path(subtitle_dictionary)))
@@ -167,7 +192,8 @@ def package(source, out, *, vpk=False, subtitles=False, dota_keys=False,
     index, chunk = encode_package(resources)
     files.update({INDEX: index, CHUNK: chunk, REPORT: json_bytes(report)})
     manifest = {
-        'schema': 1, 'kind': 'midway-ru-offline', 'package_format': 'unsigned-vpk-v2',
+        'schema': 2 if addon is not None else 1,
+        'kind': 'midway-ru-offline', 'package_format': 'unsigned-vpk-v2',
         'requested_subtitles': subtitles, 'requested_dota_keys': dota_keys,
         'resources': sorted(resources),
         'dictionary_sha256': dictionary_snapshot,
